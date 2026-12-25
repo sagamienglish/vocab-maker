@@ -80,11 +80,12 @@ function parse(){
 function read(){
  const title=$('title').value.trim()
  if(!title)throw Error('教材タイトルを入力してください。')
- return {title,rows:parse().map(v=>JSON.stringify(v))}
+ return {title,palette:JSON.parse($('rows').dataset.palette||'null'),rows:parse().map(v=>JSON.stringify(v))}
 }
 function count(){try{$('count').textContent=parse().length+' 語'}catch(e){$('count').textContent=e.message}}
 $('rows').oninput=count
 function fill(d){
+ $('rows').dataset.palette=JSON.stringify(d.palette||null)
  $('title').value=d.title;$('rows').value=d.rows.map(v=>(Array.isArray(v)?v:JSON.parse(v)).join('\t')).join('\n');count()
 }
 function edit(row,duplicate=false){

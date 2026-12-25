@@ -8,6 +8,12 @@ const rowsData=deck.rows.map(v=>Array.isArray(v)?v:JSON.parse(v))
 if(!rowsData.length||rowsData.length>200||rowsData.some(r=>r.length!==5||!r.every(x=>typeof x==='string'&&x.length<=200)))throw Error()
 document.title=deck.title
 document.querySelector('h1').firstChild.textContent=deck.title+' '
+const colors=deck.palette
+if(Array.isArray(colors)&&colors.length&&colors.length<=4&&colors.every(v=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v))){
+ const h=document.querySelector('h1'),stops=colors.length===4?[0,16,32,76,100]:colors.length===3?[0,22,72,100]:[0,35,100]
+ h.style.background=colors.length===1?colors[0]:'linear-gradient(45deg,'+colors.map((v,i)=>v+' '+stops[i]+'% '+stops[i+1]+'%').join(',')+')'
+ h.style.textShadow=h.querySelector('i').style.textShadow='0 1px 4px #16343f99'
+}
 document.querySelector('main').hidden=false
 const esc=t=>t.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const words=rowsData.map(r=>[r[1],r[3]]),alts=i=>rowsData[i][4].split('|').map(x=>x.trim()).filter(Boolean)
