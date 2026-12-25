@@ -44,42 +44,45 @@ if(narrow.matches){main.after(panel);panel.style.top=''}
 else{const col=paper.lastElementChild;col.append(panel);const row=Array.from(col.querySelectorAll('.row,.judgebar')).at(-1);panel.style.top=(row?row.offsetTop+row.offsetHeight+22:10)+'px'}
 }
 positionPanel();window.addEventListener('resize',positionPanel)
-const states=['まだ覚えていない','あと少し','覚えた'],symbols3=['□','△','✓']
+const states=['未習得','△ 練習中','○ あと少し','◎ 覚えた'],symbols4=['','△','○','◎']
 function read(name,fallback){try{return JSON.parse(localStorage.getItem(key+name))??fallback}catch{return fallback}}
 function write(name,value){
  try{localStorage.setItem(key+name,JSON.stringify(value,(k,v)=>k==='el'?undefined:v))}
  catch{if(!$('#storageWarning')){const m=document.createElement('div');m.id='storageWarning';m.textContent='この端末に保存できません。空き容量とブラウザ設定をご確認ください。';document.body.prepend(m)}}
 }
 const near=new Set(read('near',[]))
-const level=id=>known.includes(id)?2:near.has(id)?1:0
+const learning=new Set(read('learning',[]))
+const level=id=>known.includes(id)?3:near.has(id)?2:learning.has(id)?1:0
 const checks=[paper,copy].map(root=>Array.from(root.querySelectorAll('input[data-id]')))
 const prefs=read('view12',{})
 let sheetPosition=prefs.sheet,only=!!prefs.only,notify=()=>{}
 function paint(id){
  const v=level(id)
  for(const list of checks){
- const c=list[id];c.checked=v===2;c.indeterminate=v===1
+ const c=list[id];c.checked=v===3;c.indeterminate=v===1||v===2
  c.setAttribute('aria-label',words[id][0]+' '+states[v])
  c.closest('.row').dataset.level=v
  }
 }
 function setLevel(id,v){
- if(v===1)near.add(id);else near.delete(id)
- if(v===2){if(!known.includes(id))known.push(id)}
+ v=Math.min(3,Math.max(0,v))
+ if(v===1)learning.add(id);else learning.delete(id)
+ if(v===2)near.add(id);else near.delete(id)
+ if(v===3){if(!known.includes(id))known.push(id)}
  else known=known.filter(i=>i!==id)
- paint(id);write('known',known);write('near',[...near]);score();notify(id,v)
+ paint(id);write('known',known);write('near',[...near]);write('learning',[...learning]);score();notify(id,v)
 }
 function score(){$('#score').textContent=known.length+' / '+words.length;document.documentElement.style.setProperty('--progress',known.length/words.length*100+'%')}
 words.forEach((_,i)=>paint(i));score()
 paper.onchange=e=>{
  if(!e.target.matches('input[data-id]'))return
  const id=Number(e.target.dataset.id)
- setLevel(id,(level(id)+1)%3)
+ setLevel(id,(level(id)+1)%4)
  if(only&&!writing)filterSheet()
 }
 function filterSheet(){
  for(const root of [paper,copy]){
- for(const row of root.querySelectorAll('.row'))row.hidden=only&&row.dataset.level==='2'
+ for(const row of root.querySelectorAll('.row'))row.hidden=only&&row.dataset.level==='3'
  for(const h of root.querySelectorAll('h2')){
  let p=h.nextElementSibling
  while(p?.matches('.row[hidden]'))p=p.nextElementSibling
@@ -404,7 +407,12 @@ grade.onclick=async()=>{
  const ok=matches(id,f.value)
  rememberMistake(id,f.value,ok)
  box.lastChild.textContent=ok?'✓':f.value.trim()?'×':'–'
- if(ok){box.classList.add('correct');setLevel(id,2);right++}
+ const answer=f.value.trim()
+ if(answer&&f.dataset.graded!==answer){
+ setLevel(id,level(id)+(ok?1:-1))
+ f.dataset.graded=answer
+ }
+ if(ok){box.classList.add('correct');right++}
  else reveal(row,id,f.value)
  }
  for(const bar of bars)bar.lastChild.textContent=right+' / '+entries.length+' 正解'
@@ -441,11 +449,11 @@ const sync=()=>{
  $('#counter').textContent='✓ '+known.length+' / '+words.length
  dlg.querySelectorAll('[data-check]').forEach(b=>{
  const v=level(+b.dataset.check)
- b.dataset.level=v;b.textContent=symbols3[v];b.setAttribute('aria-label',states[v])
+ b.dataset.level=v;b.textContent=symbols4[v];b.setAttribute('aria-label',states[v])
  })
 }
 function toggleCard(id){
- setLevel(id,(level(id)+1)%3)
+ setLevel(id,(level(id)+1)%4)
  if(only&&known.includes(id))activate()
 }
 function control(name,fn,primary=false){
@@ -567,7 +575,7 @@ function ringView(){
  const base=el.querySelector('.bundle')
  for(const f of page.children){
  const tag=f.querySelector('small'),v=level(cards[n])
- tag.dataset.level=v;tag.append('　'+symbols3[v])
+ tag.dataset.level=v;tag.append('　'+symbols4[v])
  }
  const depth=Math.min(15,(left?n:cards.length-n-1)*.6)
  base.style.transform='translateY('+depth+'px)'
@@ -622,14 +630,14 @@ function ringView(){
  side.classList.add('stretch')
  side.style.setProperty('--rip',Math.min(100,k*100+3)+'%')
  el.style.zIndex=2
- tag.textContent=k>=1?'離して覚えたにする':'外側へ引くと外れます'
+ tag.textContent=k>=1?'離して切り離す':'外側へ引くと外れます'
  }
  function detach(){
  const id=cards[n],beforeLevel=level(id)
- setLevel(id,2)
+ setLevel(id,beforeLevel+1)
  removed.push({id,beforeLevel,before:idx})
  if(left)idx--
- persist();notice='✓ '+words[id][0]+' を覚えた'
+ persist();notice=words[id][0]+'　'+states[level(id)]
  tag.textContent=notice
  sync()
  side.classList.add('torn')
@@ -662,7 +670,7 @@ function ringView(){
  if(removed.length)control('取り消す',()=>{if(!locked)undo()})
  if(r)control('めくる ›',()=>startTurn(r)?.finish(true),true)
  else control('先頭へ',()=>{idx=0;render()},true)
- hint.textContent=(notice?notice+'　':'')+'中央へめくる ／ 外側へ斜めに引いても外せます。外したカードは暗記済みに。'
+ hint.textContent=(notice?notice+'　':'')+'中央へめくる ／ 外側へ斜めに引いても外せます。切り離すと習得度が1段階上がります。'
  if(removed.length)control('全て戻す',()=>{removed=[];idx=0;notice='';render()})
 }
 function place(o){
@@ -847,7 +855,7 @@ function recall(s){
  actions.replaceChildren()
  hint.textContent=(s.review+1)+' / '+s.done.length+'　'+(s.flipped?'自力で思い出せましたか？':'答えを思い出して、カードをタップ')
  if(!s.flipped)return
- for(const v of [1,2])control(states[v],()=>{setLevel(id,v);s.review++;s.flipped=false;render()},v===2)
+ for(const v of [2,3])control(states[v],()=>{setLevel(id,v);s.review++;s.flipped=false;render()},v===3)
  }
  options()
 }
@@ -868,24 +876,25 @@ function tray(label,items,x,y,width,height,tint){
  board.append(el)
  return el
 }
-function fly(el,target,delay=0){
+function fly(el,target,delay=0,duration=330){
  // The final transform is relative to the slot, not to the dragged rectangle.
  const x=target.offsetLeft+target.offsetWidth/2-el.offsetLeft-el.offsetWidth/2
  const y=target.offsetTop+target.offsetHeight*.675-el.offsetTop-el.offsetHeight/2
  const scale=Math.min(.9,target.offsetWidth*.76/el.offsetWidth,target.offsetHeight*.51/el.offsetHeight)
  el.style.pointerEvents='none'
- el.animate([{transform:getComputedStyle(el).transform},{transform:'translate('+x+'px,'+y+'px) scale('+scale+') rotate(-2deg)'}],{delay,duration:330,fill:'forwards',easing:'cubic-bezier(.23,.7,.3,1)'})
+ el.animate([{transform:getComputedStyle(el).transform},{transform:'translate('+x+'px,'+y+'px) scale('+scale+') rotate(-2deg)'}],{delay,duration,fill:'forwards',easing:'cubic-bezier(.23,.7,.3,1)'})
 }
 function sortView(){
  const s=sorting??={todo:shuffled?randomize(deck.slice()):deck.slice(),history:[]}
  s.slots??=s.todo.splice(0,5).map(id=>({id,back:false}))
  for(const a of s.history)a.bin=level(a.id)
  const count=()=>s.todo.length+s.slots.filter(Boolean).length
- const bins=[],labels=['まだ覚えていない','あと少し','覚えた']
+ const bins=[],labels=states
  let selected=null
  function refresh(i){
  const prev=bins[i]
- const b=bins[i]=tray(labels[i],s.history.filter(a=>a.bin===i).map(a=>a.id),W*(i+.035)/3,H*.59,W*.31,H*.38,['#fff','#d6ee91','#b0dfc8'][i])
+ const b=bins[i]=tray(labels[i],s.history.filter(a=>a.bin===i).map(a=>a.id),W*(i+.035)/4,H*.59,W*.232,H*.38,['#fff','#fff3aa','#b8e7b6','#237658'][i])
+ b.dataset.bin=i
  if(prev){prev.replaceChildren(...b.children);b.remove();bins[i]=prev;return}
  b.onclick=e=>{if(selected!==null&&!e.target.closest('i'))drop(selected,i);else openPile(i,s)}
  b.setAttribute('role','button');b.tabIndex=0
@@ -901,12 +910,12 @@ function sortView(){
  })
  undo.hidden=!s.history.length
  if(!count()){
- const retry=s.history.filter(a=>a.bin!==2).map(a=>a.id)
+ const retry=s.history.filter(a=>a.bin!==3).map(a=>a.id)
  const msg=document.createElement('div')
  msg.className='empty';msg.style.bottom='48%'
  msg.textContent=retry.length?'復習するカード　'+retry.length+' 枚':'全部覚えました！'
  board.append(msg)
- hint.textContent='仕分け結果を「覚えた」に反映しました'
+ hint.textContent='仕分け結果を習得度に反映しました'
  control(retry.length?'もう一周':'最初から',()=>{sorting=retry.length?{todo:retry,history:[]}:null;activate()},true)
  return
  }
@@ -968,7 +977,7 @@ function sortView(){
  el.onkeydown=e=>{if(e.key==='Enter')flip()}
  gesture(el,()=>{el.style.zIndex=++z;el.classList.add('lift')},(d,x,y)=>{
  const r=board.getBoundingClientRect()
- d.bin=d.y+y-r.top>H*.565?limit(Math.floor((d.x+x-r.left)*3/W),0,2):-1
+ d.bin=d.y+y-r.top>H*.565?limit(Math.floor((d.x+x-r.left)*4/W),0,3):-1
  el.style.transform='translate('+x+'px,'+y+'px) rotate(3deg)'
  bins.forEach((b,i)=>b.classList.toggle('over',d.bin===i))
  },(d,cancel)=>{
@@ -994,33 +1003,35 @@ function matchView(){
  s.todo=s.todo.filter(id=>!ids.includes(id))
  s.batch=randomize(ids.flatMap(id=>[0,1].map(side=>({id,side,r:tilt()*.46}))))
  }
- const wide=W>H*1.25,area=wide?W*.65:W,height=wide?H:H*.78,offset=(W-area)/2
+ const wide=W>H*1.25,area=wide?W*.61:W,height=wide?H:H*.71,offset=wide?W*.22:0
  const cards=s.batch
  const pending=cards.filter(c=>!s.done.includes(c.id))
  const held=s.held??=[]
  const left=pending.filter(c=>!held.includes(c.id))
- const pile=tray('正解',s.done,wide?W*.831:W*.52,wide?H*.27:H*.795,wide?W*.16:W*.46,wide?H*.46:H*.19,'#b0dfc8')
- const missed=tray('まだ覚えていない',held,wide?W*.009:W*.02,wide?H*.27:H*.795,wide?W*.16:W*.46,wide?H*.46:H*.19,'#ffc4ad')
+ const pile=tray('正解',s.done,wide?W*.831:W*.64,wide?H*.27:H*.795,wide?W*.16:W*.34,wide?H*.46:H*.19,'#b0dfc8')
+ const missed=tray('まだ覚えていない',[],wide?W*.009:W*.02,wide?H*.09:H*.72,wide?W*.20:W*.60,wide?H*.82:H*.27,'#fff')
  missed.id='missed'
+ missed.firstChild.textContent='まだ覚えていない　'+held.length+'組'
  if(held.length){
- const top=held.at(-1),page=missed.lastChild
- page.textContent=words[top][0]
- missed.setAttribute('role','button');missed.tabIndex=0
- missed.setAttribute('aria-label','英語と日本語を1組戻す')
- function restore(all){
+ function restore(ids){
  if(locked||drag)return
- const ids=held.splice(all?0:-1)
+ s.held=held.filter(id=>!ids.includes(id))
  const x=missed.offsetLeft+missed.offsetWidth/2,y=missed.offsetTop+missed.offsetHeight*.65
  render()
  cards.filter(c=>ids.includes(c.id)).forEach((c,i)=>{
  c.el.animate([{translate:(x-c.x)+'px '+(y-c.y)+'px',scale:'.7'},{translate:'0 0',scale:'1'}],{duration:320,delay:i*24,fill:'backwards',easing:'ease-out'})
  })
  }
- missed.onclick=()=>restore(false)
- missed.onkeydown=e=>{if(e.key==='Enter')restore(false)}
- control('すべて戻す',()=>restore(true))
+ for(const id of [...held].reverse()){
+ const b=document.createElement('button')
+ for(const word of words[id]){
+ const line=document.createElement('span');line.textContent=word;b.append(line)
  }
- hint.textContent=held.length?'「まだ覚えていない」の山をタップすると、英日1組ずつ机に戻せます。':'英語と日本語を重ねるか、順にタップ。正解は右へ。間違えたら両方の正しいペアを左へ。'
+ b.onclick=()=>restore([id]);missed.append(b)
+ }
+ if(held.length>1)control('すべて戻す',()=>restore([...held]))
+ }
+ hint.textContent=held.length?'正しい組を左に表示しています。タップで1組ずつ戻せます。':'英日を重ねるか順にタップ。空いた場所にも移動できます。'
  if(!pending.length){
  const msg=document.createElement('div');msg.className='empty'
  Object.assign(msg.style,{left:offset+'px',width:area+'px',height:height+'px'})
@@ -1046,7 +1057,7 @@ function matchView(){
  locked=true
  const correct=a.id===b.id,target=correct?pile:missed
  const moving=correct?[a,b]:[a,b].flatMap(c=>[c,left.find(other=>other.id===c.id&&other.side!==c.side)])
- if(correct){s.done.push(a.id);setLevel(a.id,Math.max(1,level(a.id)))}
+ if(correct){s.done.push(a.id);setLevel(a.id,Math.max(2,level(a.id)))}
  else{
  held.push(a.id,b.id)
  for(const c of [a,b])setLevel(c.id,0)
@@ -1054,13 +1065,13 @@ function matchView(){
  persist()
  moving.forEach((c,i)=>{
  c.el.style.zIndex=++z
- fly(c.el,target,i*80)
+ fly(c.el,target,correct?i*80:Math.floor(i/2)*390+i%2*90,correct?330:620)
  })
- setTimeout(()=>{if(a.el.isConnected)render()},350+80*(moving.length-1))
+ setTimeout(()=>{if(a.el.isConnected)render()},correct?430:1110)
  }
  cards.forEach((o,i)=>{
  if(!left.includes(o))return
- const e=o.el=document.createElement('div');e.dataset.level=level(o.id)
+ const e=o.el=document.createElement('div');e.dataset.level=level(o.id);e.dataset.symbol=symbols4[level(o.id)]
  e.className='tile pairCard';e.tabIndex=0;e.setAttribute('role','button')
  const t=document.createElement('strong')
  t.lang=o.side?'ja':'en';t.textContent=words[o.id][o.side]
@@ -1075,6 +1086,9 @@ function matchView(){
  e.onkeydown=ev=>{if(ev.key==='Enter')choose(o,selected)}
  gesture(e,()=>{e.style.zIndex=++z;e.classList.add('lift')},(d,x,y)=>{
  if(locked)return
+ const col=Math.round((o.x+x-offset-area/2)/size+(cols-1)/2)
+ const row=Math.round((o.y+y-height/2)/(size*.57)+(Math.ceil(cards.length/cols)-1)/2)
+ d.slot=col>=0&&col<cols&&row>=0?row*cols+col:-1
  d.target=left.find(b=>b!==o&&Math.abs(b.x-o.x-x)<size*.5&&Math.abs(b.y-o.y-y)<size*.285)
  e.style.transform='translate('+x+'px,'+y+'px) rotate(3deg)'
  left.forEach(b=>b.el.classList.toggle('over',b===d.target))
@@ -1082,6 +1096,10 @@ function matchView(){
  e.classList.remove('lift')
  left.forEach(b=>b.el.classList.remove('over'))
  if(!cancel&&!locked&&d.d>=6&&d.target&&d.target.side!==o.side )return choose(o,d.target)
+ if(!cancel&&!locked&&d.d>=6&&!d.target&&cards[d.slot]&&!left.includes(cards[d.slot])){
+ ;[cards[i],cards[d.slot]]=[cards[d.slot],cards[i]]
+ render();return
+ }
  e.style.transform=home
  if(!cancel&&!locked&&(d.d<6||d.target))choose(o,d.d<6?selected:d.target)
  })
@@ -1126,6 +1144,27 @@ const extra=document.createElement('div')
 extra.append($('#mix'),$('#original'),erase)
 const meter=document.createElement('div')
 meter.append($('#score'),document.createElement('i'))
+const help=document.createElement('button')
+help.id='how';help.textContent='?';help.setAttribute('aria-label','使い方')
+meter.append(help)
+const guideDialog=document.createElement('dialog')
+guideDialog.id='guide13'
+guideDialog.setAttribute('aria-labelledby','guideTitle')
+document.body.append(guideDialog)
+help.onclick=()=>{
+ const page=dlg.hidden?0:!table?1:activity+2
+ const titles=['赤シート','リング','並べる','仕分け','ペア合わせ']
+ const tips=[
+ 'シートを動かし、右下の角で大きさを変えます。左の四角をタップすると習得度が変わります。<br>ENで鉛筆を押すと、隠れた英語を手書きできます。「判定」で正解は1段階上がり、誤答は1段階下がります。未回答はそのまま。同じ解答の再判定は重複して数えません。下線は消しゴムを選んでなぞると消えます。',
+ '中央に向かってめくり、裏で答えを確認します。左右どちらのカードも外側に引くと外れ、習得度が1段階上がります。斜めに引いてもOK。「取り消す」で直前のカードと習得度を戻せます。',
+ 'タップで裏返し、ドラッグで移動。右上の印で習得度を変えられます。「配置」で順番・シャッフル・山札を選び、山札をタップして1枚引きます。余白をドラッグして机を移動し、＋／−で倍率を調整します。',
+ '好きなカードをタップして裏を確認し、下の4つの山へドラッグします。山に合わせて習得度が変わります。山のカードをタップすると、好きな1枚を机に戻せます。',
+ '英語と日本語を重ねるか、順にタップ。空いた場所へドラッグして並べ替えられます。正解は○（◎は維持）。誤答では2組とも未習得に戻り、左に正しい組が並びます。各組をタップすると再挑戦できます。最後は1枚ずつ裏返して復習しましょう。'
+ ]
+ guideDialog.innerHTML='<form method="dialog"><button aria-label="閉じる">×</button></form><h2 id="guideTitle">'+titles[page]+'の使い方</h2><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語を思い出す設定です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p>'
+ guideDialog.showModal()
+}
+
 bar.append(topbar,$('#switch'),filters,extra,picker,meter)
 main.before(bar)
 dlg.querySelector('nav').hidden=true
@@ -1144,19 +1183,23 @@ const bucket=()=>only?'review12':'all12'
 function persist(){
  if(dlg.hidden&&!only&&!writing&&main.clientWidth&&main.clientHeight&&!film.hidden)sheetPosition={x:x/main.clientWidth,y:y/main.clientHeight,w:w/main.clientWidth,h:h/main.clientHeight,jp:main.classList.contains('jp')}
  write('view12',{sheet:sheetPosition,only,activity,ja,mixed:main.classList.contains('mixed'),order:Array.from(paper.querySelectorAll('.row')).map(row=>+row.querySelector('input[data-id]').dataset.id)})
- write(bucket(),{idx,removed,grid,laid,pool,z,zoom,panX,panY,cw,ch,shuffled,deskReady,sorting,pairs})
+ write(bucket(),{four:true,idx,removed,grid,laid,pool,z,zoom,panX,panY,cw,ch,shuffled,deskReady,sorting,pairs})
 }
 function loadSession(){
  const v=read(bucket(),{})
- idx=v.idx||0;removed=(v.removed||[]).filter(o=>level(o.id)===2)
+ idx=v.idx||0;removed=v.removed||[]
+ if(!v.four){
+ for(const o of removed)if(o.beforeLevel)o.beforeLevel++
+ for(const a of v.sorting?.history||[])if(a.was)a.was++
+ }
  grid=!!v.grid;laid=v.laid||[];pool=v.pool||[];z=v.z||2;zoom=v.zoom||1
  panX=v.panX||0;panY=v.panY||0;cw=v.cw;ch=v.ch
  shuffled=!!v.shuffled;deskReady=!!v.deskReady;sorting=v.sorting||null;pairs=v.pairs||null
- deck=words.map((_,i)=>i).filter(i=>!only||level(i)!==2)
+ deck=words.map((_,i)=>i).filter(i=>!only||level(i)!==3)
  notice=''
 }
 function reconcile(){
- const current=words.map((_,i)=>i).filter(i=>!only||level(i)!==2)
+ const current=words.map((_,i)=>i).filter(i=>!only||level(i)!==3)
  deck=current
  if(!only)return
  const keep=id=>current.includes(id)
@@ -1205,7 +1248,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.hidden&&!docum
 ja=prefs.ja??true;activity=prefs.activity||0
 loadSession()
 notify=(id,v)=>{
- if(v!==2)removed=removed.filter(o=>o.id!==id)
+
  if(sorting)for(const a of sorting.history)if(a.id===id)a.bin=v
  sync()
 }
