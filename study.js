@@ -1,5 +1,78 @@
 const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 async function run(){
+const speaker=document.createElement('button')
+speaker.id='speaker'
+const soundKey='sagami:vocab:sound'
+let enabled=true,ctx,bus,noise,rip
+try{enabled=localStorage.getItem(soundKey)!=='off'}catch{}
+function icon(){
+ speaker.title='効果音'+(enabled?'オン':'オフ')
+ speaker.setAttribute('aria-label','学習効果音')
+ speaker.setAttribute('aria-pressed',String(enabled))
+ speaker.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="'+(enabled?'M16 8q4 4 0 8M19 5q7 7 0 14':'M16 9l6 6m-6 0l6-6')+'"/></svg>'
+}
+function unlock(){
+ if(!enabled)return
+ try{
+ if(!ctx){
+ ctx=new (window.AudioContext||window.webkitAudioContext)()
+ bus=ctx.createGain();bus.connect(ctx.destination)
+ noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate)
+ const data=noise.getChannelData(0)
+ for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
+ fetch('rip.mp3').then(r=>r.arrayBuffer()).then(a=>ctx.decodeAudioData(a)).then(b=>rip=b).catch(()=>{})
+ }
+ if(ctx.state!=='running')ctx.resume().catch(()=>{})
+ }catch{}
+}
+for(const ev of ['pointerdown','touchend','keydown','click'])document.addEventListener(ev,unlock,true)
+speaker.onclick=()=>{
+ enabled=!enabled
+ try{localStorage.setItem(soundKey,enabled?'on':'off')}catch{}
+ if(bus){bus.disconnect();bus=ctx.createGain();bus.connect(ctx.destination)}
+ icon();unlock()
+}
+icon()
+function sound(name,delay=0){
+ if(!enabled||!bus||!noise)return
+ const start=ctx.currentTime+delay
+ function play(src,d,g,wait=0,filter){
+ const t=start+wait,vol=ctx.createGain()
+ vol.gain.setValueAtTime(0,t);vol.gain.linearRampToValueAtTime(g,t+.006)
+ vol.gain.exponentialRampToValueAtTime(.0001,t+d)
+ ;(filter||src).connect(vol);vol.connect(bus);src.start(t);src.stop(t+d)
+ }
+ function tone(h,d=.26,g=.065,w=0){
+ const s=ctx.createOscillator();s.frequency.value=h;play(s,d,g,w)
+ }
+ function paper(h,d,g,w=0){
+ const s=ctx.createBufferSource(),f=ctx.createBiquadFilter()
+ s.buffer=noise;f.type='bandpass';f.frequency.value=h;f.Q.value=.74;s.connect(f);play(s,d,g,w,f)
+ }
+ switch(name){
+ case 'tear':
+ if(rip){const s=ctx.createBufferSource();s.buffer=rip;const v=ctx.createGain();v.gain.value=.4;s.connect(v);v.connect(bus);s.start(start)}
+ else for(let i=0;i<14;i++)paper(1500+Math.random()*3000,.09,.21,i*.028)
+ break
+ case 'shuffle':case 'spread':for(let i=0;i<6;i++)paper(1400+i*280,.19,.15,i*(name==='spread'?.046:.063));break
+ case 'turn':paper(1350,.27,.2);paper(3400,.15,.13,.07);break
+ case 'metal':tone(2300,.14,.038);tone(3430,.18,.027,.026);break
+ case 'lift':paper(4100,.09,.09);break
+ case 'draw':case 'slide':paper(name==='draw'?2500:1550,.24,.14);break
+ case 'flip':paper(1700,.2,.18);tone(180,.09,.052,.085);break
+ case 'stack':paper(1800,.19,.18);tone(185,.1,.05);break
+ case 'put':case 'select':tone(name==='put'?153:270,.105,.086);paper(820,.1,.11);break
+ case 'wrong':case 'miss':tone(312,.19);if(name==='miss')tone(248,.2,.055,.095);break
+ case 'right':case 'pair':tone(990);if(name==='pair')tone(1320,.29,.06,.09);break
+ case 'up1':tone(590,.2,.042);break
+ case 'up2':tone(784,.21,.042);break
+ case 'up3':tone(1180,.29,.044);tone(1770,.34,.031,.055);break
+ case 'sorted':case 'matched':case 'all':
+ const notes=name==='all'?[523,659,784,1046,1568]:name==='matched'?[784,988,1318]:[880,1175]
+ notes.forEach((n,i)=>tone(n,.42,.054,i*.095))
+ }
+}
+
 const id=new URL(location.href).searchParams.get('id')
 let deck
 if(id==='demo')deck=await (await fetch('sample.json')).json()
@@ -65,12 +138,14 @@ function paint(id){
  }
 }
 function setLevel(id,v){
+ const prior=level(id)
  v=Math.min(3,Math.max(0,v))
  if(v===1)learning.add(id);else learning.delete(id)
  if(v===2)near.add(id);else near.delete(id)
  if(v===3){if(!known.includes(id))known.push(id)}
  else known=known.filter(i=>i!==id)
  paint(id);write('known',known);write('near',[...near]);write('learning',[...learning]);score();notify(id,v)
+ if(v>prior)sound(known.length===words.length?'all':'up'+v,.18)
 }
 function score(){$('#score').textContent=known.length+' / '+words.length;document.documentElement.style.setProperty('--progress',known.length/words.length*100+'%')}
 words.forEach((_,i)=>paint(i));score()
@@ -163,7 +238,6 @@ function arrange(mixed,existing){
   positionPanel()
   reset();if(resume&&ordered().length)beginWriting(ordered().slice(0,batch))
 }
-$('#mix').onclick=()=>arrange(true)
 $('#original').onclick=()=>arrange(false)
 let writing=false,session=0,entries=[],batch=0,following=0,bars=[]
 const pen=$('#pen'),grade=$('#grade'),next=$('#next'),reply=$('#reply')
@@ -408,6 +482,7 @@ grade.onclick=async()=>{
  rememberMistake(id,f.value,ok)
  box.lastChild.textContent=ok?'✓':f.value.trim()?'×':'–'
  const answer=f.value.trim()
+ if(answer)sound(ok?'right':'wrong')
  if(answer&&f.dataset.graded!==answer){
  setLevel(id,level(id)+(ok?1:-1))
  f.dataset.graded=answer
@@ -510,18 +585,25 @@ function gesture(el,start,move,end){
 }
 let shuffled=false,grid=false,zoom=1,panX=0,panY=0
 let removed=[],notice=''
+$('#mix').onclick=()=>{
+ sound('shuffle')
+ if(dlg.hidden)return arrange(true)
+ if(!table&&!drag){ringOrder=randomize(deck.slice());idx=0;render()}
+}
+let ringOrder
 function ringView(){
- const cards=deck.filter(id=>!removed.some(o=>o.id===id))
+ const orderedDeck=ringOrder?[...ringOrder.filter(id=>deck.includes(id)),...deck.filter(id=>!ringOrder.includes(id))]:deck
+ const cards=orderedDeck.filter(id=>!removed.some(o=>o.id===id))
  const undo=()=>{
  const item=removed.pop()
  if(!item)return
- setLevel(item.id,item.beforeLevel??0)
+ sound('metal');setLevel(item.id,item.beforeLevel??0)
  idx=item.before;notice='';render()
  }
  if(!cards.length){
  board.innerHTML='<div class="empty">すべてのカードを外しました。</div>'
  hint.textContent=notice
- control('取り消す',undo);control('もう一周',()=>{removed=[];idx=0;notice='';activate()},true);return
+ control('取り消す',undo);control('もう一周',()=>{sound('metal');removed=[];idx=0;notice='';activate()},true);return
  }
 
  idx=limit(idx,0,cards.length)
@@ -605,6 +687,7 @@ function ringView(){
  for(const f of page.children)f.style.filter='brightness('+shade+')'
  }
  function finish(toLeft){
+ if(toLeft!==left)sound('turn')
  const ms=Math.max(100,Math.round(400*Math.abs(p-Number(toLeft))))
  const from=p,t0=performance.now()
  function frame(now){
@@ -633,6 +716,7 @@ function ringView(){
  tag.textContent=k>=1?'離して切り離す':'外側へ引くと外れます'
  }
  function detach(){
+ sound('tear')
  const id=cards[n],beforeLevel=level(id)
  setLevel(id,beforeLevel+1)
  removed.push({id,beforeLevel,before:idx})
@@ -671,7 +755,7 @@ function ringView(){
  if(r)control('めくる ›',()=>startTurn(r)?.finish(true),true)
  else control('先頭へ',()=>{idx=0;render()},true)
  hint.textContent=(notice?notice+'　':'')+'中央へめくる ／ 外側へ斜めに引いても外せます。切り離すと習得度が1段階上がります。'
- if(removed.length)control('全て戻す',()=>{removed=[];idx=0;notice='';render()})
+ if(removed.length)control('全て戻す',()=>{sound('metal');removed=[];idx=0;notice='';render()})
 }
 function place(o){
  const e=o.el;e.classList.toggle("compact",cw<210)
@@ -755,11 +839,12 @@ function tableView(){
  if(!pile)return
  pile=false;fronts.hidden=false;topCard=null;e.classList.remove('pile');pool.shift();laid.push(o);stack()
  }
- function flip(){lift();o.back=!o.back;o.z=z++;place(o)}
+ function flip(){sound('flip');lift();o.back=!o.back;o.z=z++;place(o)}
  e.onkeydown=ev=>{if(ev.target===e&&ev.key==='Enter')flip()}
  gesture(e,d=>{
- d.x0=o.x;d.y0=o.y;d.r=o.r;d.pile=pile;lift();o.z=z++;place(o);e.classList.add('lift')
+ d.x0=o.x;d.y0=o.y;d.r=o.r;d.pile=pile;if(pile)sound('draw');lift();o.z=z++;place(o);e.classList.add('lift')
  },(d,dx,dy)=>{
+ if(!d.pile&&!d.heard&&Math.hypot(dx,dy)>6){sound('lift');d.heard=true}
  const bound=(size,len)=>(size/.4-len*1.24)/(2*(size-len))
  const bx=bound(W,cw),by=bound(H,ch)
  o.x=limit(d.x0+dx/zoom/(W-cw),.5-bx,.5+bx);o.y=limit(d.y0+dy/zoom/(H-ch),.5-by,.5+by)
@@ -770,7 +855,13 @@ function tableView(){
  else if(d.d<6){
  if(d.pile){o.x=.2+Math.random()*.4;o.y=.18+Math.random()*.46;o.r=tilt()}
  else flip()
- }else o.r=limit(o.r*.55+tilt()*.6,-13,13)
+  }else{
+ const a=e.getBoundingClientRect()
+ const stacked=laid.some(b=>{if(b===o||!b.el)return false
+ const r=b.el.getBoundingClientRect()
+ return Math.abs(a.left-r.left)<a.width*.65&&Math.abs(a.top-r.top)<a.height*.65})
+ sound(stacked?'stack':'put')
+ o.r=limit(o.r*.55+tilt()*.6,-13,13)}
  place(o)
  })
  }
@@ -785,8 +876,8 @@ function tableView(){
  const menu=document.createElement('div');menu.id='layoutMenu';menu.hidden=true
  actions.append(menu)
  for(const [name,fn] of [
- ['順番どおりに並べる',()=>{shuffled=false;layoutAll()}],
- ['シャッフルして並べる',()=>{shuffled=true;layoutAll()}],
+ ['順番どおりに並べる',()=>{sound('spread');shuffled=false;layoutAll()}],
+ ['シャッフルして並べる',()=>{sound('spread');shuffled=true;layoutAll()}],
  ['山札にまとめる',()=>{grid=false;zoom=1;panX=panY=0;pool=deck.slice();laid=[];render()}]
  ])menu.append(control(name,fn))
  const fronts=control('すべて表向き',()=>{laid.forEach(o=>{o.back=false;place(o)});menu.hidden=true})
@@ -825,6 +916,7 @@ function openPile(i,s){
  b.onclick=()=>{
  const index=s.history.indexOf(item)
  if(index<0)return
+ sound('draw')
  s.history.splice(index,1)
  let k=s.slots.findIndex(o=>!o)
  if(k<0){k=Math.floor(s.slots.length/2);s.todo.unshift(s.slots[k].id)}
@@ -906,7 +998,7 @@ function sortView(){
  const last=s.history.pop(),o=s.slots[last.slot]
  if(o)s.todo.unshift(o.id)
  s.slots[last.slot]={id:last.id,back:last.back}
- setLevel(last.id,last.was);render()
+ sound('draw');setLevel(last.id,last.was);render()
  })
  undo.hidden=!s.history.length
  if(!count()){
@@ -936,6 +1028,9 @@ function sortView(){
  el.querySelectorAll('.tick').forEach(b=>b.hidden=true)
  el.style.zIndex=++z
  fly(el,bins[i])
+ sound('put',.29)
+ if(s.slots[slot])sound('slide',.07)
+ if(!count())sound('sorted',.47)
  guide();persist()
  mount(s.slots[slot],slot,true)
  setTimeout(()=>{
@@ -1015,7 +1110,7 @@ function matchView(){
  if(held.length){
  function restore(ids){
  if(locked||drag)return
- s.held=held.filter(id=>!ids.includes(id))
+ sound('draw');s.held=held.filter(id=>!ids.includes(id))
  const x=missed.offsetLeft+missed.offsetWidth/2,y=missed.offsetTop+missed.offsetHeight*.65
  render()
  cards.filter(c=>ids.includes(c.id)).forEach((c,i)=>{
@@ -1051,12 +1146,14 @@ function matchView(){
  if(locked)return
  selected?.el.classList.remove('chosen')
  if(!b||a.side===b.side){
- selected=a===b?null:a;selected?.el.classList.add('chosen');return
+ selected=a===b?null:a;if(selected)sound('select');selected?.el.classList.add('chosen');return
  }
  selected=null
  locked=true
  const correct=a.id===b.id,target=correct?pile:missed
  const moving=correct?[a,b]:[a,b].flatMap(c=>[c,left.find(other=>other.id===c.id&&other.side!==c.side)])
+ sound(correct?'pair':'miss')
+ if(correct&&!s.todo.length&&!held.length&&left.length===2)sound('matched',.47)
  if(correct){s.done.push(a.id);setLevel(a.id,Math.max(2,level(a.id)))}
  else{
  held.push(a.id,b.id)
@@ -1097,6 +1194,7 @@ function matchView(){
  left.forEach(b=>b.el.classList.remove('over'))
  if(!cancel&&!locked&&d.d>=6&&d.target&&d.target.side!==o.side )return choose(o,d.target)
  if(!cancel&&!locked&&d.d>=6&&!d.target&&cards[d.slot]&&!left.includes(cards[d.slot])){
+ sound('put')
  ;[cards[i],cards[d.slot]]=[cards[d.slot],cards[i]]
  render();return
  }
@@ -1146,7 +1244,7 @@ const meter=document.createElement('div')
 meter.append($('#score'),document.createElement('i'))
 const help=document.createElement('button')
 help.id='how';help.textContent='?';help.setAttribute('aria-label','使い方')
-meter.append(help)
+meter.append(speaker,help)
 const guideDialog=document.createElement('dialog')
 guideDialog.id='guide13'
 guideDialog.setAttribute('aria-labelledby','guideTitle')
@@ -1162,6 +1260,17 @@ help.onclick=()=>{
  '英語と日本語を重ねるか、順にタップ。空いた場所へドラッグして並べ替えられます。正解は○（◎は維持）。誤答では2組とも未習得に戻り、左に正しい組が並びます。各組をタップすると再挑戦できます。最後は1枚ずつ裏返して復習しましょう。'
  ]
  guideDialog.innerHTML='<form method="dialog"><button aria-label="閉じる">×</button></form><h2 id="guideTitle">'+titles[page]+'の使い方</h2><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語を思い出す設定です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p>'
+ const movie=document.createElement('video')
+ movie.controls=true;movie.playsInline=true;movie.preload='none'
+ movie.src='Sagami_Vocab_CM_60s.mp4'
+ movie.setAttribute('aria-label','単語帳の使い方 60秒')
+ movie.style.cssText='display:block;width:100%;aspect-ratio:16/9;background:#102f35;border-radius:12px'
+ const watch=document.createElement('button')
+ watch.textContent='▶ 紹介動画を見る（60秒）'
+ watch.style.cssText='width:100%;border:none;border-radius:12px;margin-top:12px;font-size:16px;background:#115566;color:white;height:46px;float:none'
+ watch.onclick=()=>{watch.replaceWith(movie);movie.play().catch(()=>{});movie.scrollIntoView({block:'nearest'})}
+ guideDialog.append(watch)
+ guideDialog.onclose=()=>{movie.pause();movie.removeAttribute('src');movie.load()}
  guideDialog.showModal()
 }
 
@@ -1170,11 +1279,12 @@ main.before(bar)
 dlg.querySelector('nav').hidden=true
 $('#tabs').hidden=true
 function toolbar(){
- extra.hidden=!dlg.hidden
+ extra.hidden=!dlg.hidden&&table
+ $('#original').hidden=!dlg.hidden||!main.classList.contains('mixed')
  picker.hidden=dlg.hidden||!table
  ;[...topbar.children].forEach((b,i)=>pressed(b,i===(dlg.hidden?0:table?2:1)))
  ;[...filters.children].forEach((b,i)=>pressed(b,i===Number(only)))
- erase.hidden=writing||(!main.classList.contains('erasing')&&!paper.querySelector('b u'))
+ erase.hidden=!dlg.hidden||writing||(!main.classList.contains('erasing')&&!paper.querySelector('b u'))
  document.documentElement.style.setProperty('--barH',bar.offsetHeight+'px')
 }
 new ResizeObserver(()=>document.documentElement.style.setProperty('--barH',bar.offsetHeight+'px')).observe(bar)
@@ -1183,11 +1293,11 @@ const bucket=()=>only?'review12':'all12'
 function persist(){
  if(dlg.hidden&&!only&&!writing&&main.clientWidth&&main.clientHeight&&!film.hidden)sheetPosition={x:x/main.clientWidth,y:y/main.clientHeight,w:w/main.clientWidth,h:h/main.clientHeight,jp:main.classList.contains('jp')}
  write('view12',{sheet:sheetPosition,only,activity,ja,mixed:main.classList.contains('mixed'),order:Array.from(paper.querySelectorAll('.row')).map(row=>+row.querySelector('input[data-id]').dataset.id)})
- write(bucket(),{four:true,idx,removed,grid,laid,pool,z,zoom,panX,panY,cw,ch,shuffled,deskReady,sorting,pairs})
+ write(bucket(),{four:true,ringOrder,idx,removed,grid,laid,pool,z,zoom,panX,panY,cw,ch,shuffled,deskReady,sorting,pairs})
 }
 function loadSession(){
  const v=read(bucket(),{})
- idx=v.idx||0;removed=v.removed||[]
+ ringOrder=v.ringOrder;idx=v.idx||0;removed=v.removed||[]
  if(!v.four){
  for(const o of removed)if(o.beforeLevel)o.beforeLevel++
  for(const a of v.sorting?.history||[])if(a.was)a.was++
