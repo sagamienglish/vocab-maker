@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function school() {
+   return request.auth != null
+    && request.auth.token.firebase.sign_in_provider == 'google.com'
+    && request.auth.token.email_verified == true
+    && request.auth.token.email.matches('^[^@]+@sagami[.]tokai[.]ed[.]jp$');
+  }
+  function admin() {
+   return school() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+    && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.email == request.auth.token.email;
+  }
+  function automatic() {
+   return !request.auth.token.email.matches('^[0-9]+@sagami[.]tokai[.]ed[.]jp$');
+  }
+  function approved() {
+   return school()
+    && get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.status == 'approved'
+    && get(/databases/$(database)/documents/teachers/$(request.auth.uid)).data.email == request.auth.token.email;
+  }
+  match /admins/{uid} {
+   allow read, write: if false;
+  }
+  match /teachers/{uid} {
+   function self() { return school() && uid == request.auth.uid; }
+   allow get: if self() || admin();
+   allow list: if admin();
+   allow create: if self()
+    && request.resource.data.keys().hasOnly(['email','name','status','createdAt'])
+    && request.resource.data.email == request.auth.token.email
+    && request.resource.data.name is string && request.resource.data.name.size() <= 256
+    && request.resource.data.createdAt == request.time
+    && (request.resource.data.status == 'pending'
+     || (automatic() && request.resource.data.status == 'approved'));
+   allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+    && ((admin() && request.resource.data.status in ['approved','denied','revoked'])
+     || (self() && automatic() && resource.data.email == request.auth.token.email
+      && resource.data.status == 'pending' && request.resource.data.status == 'approved'));
+   allow delete: if false;
+  }
+  match /decks/{id} {
+   function manager() { return admin() || (approved() && resource.data.ownerId == request.auth.uid); }
+   function valid() {
+    let d = request.resource.data;
+    return d.keys().hasOnly(['title','rows','published','ownerId','updatedAt','palette'])
+     && d.title is string && d.title.size() > 0 && d.title.size() <= 256
+     && d.rows is list && d.rows.size() > 0 && d.rows.size() <= 200
+     && d.published is bool && d.updatedAt == request.time
+     && (d.get('palette',null) == null || (d.palette is list && d.palette.size() <= 4));
+   }
+   allow get: if resource.data.published == true || manager();
+   allow list: if manager();
+   allow create: if (admin() || approved()) && request.resource.data.ownerId == request.auth.uid && valid();
+   allow update: if manager() && request.resource.data.ownerId == resource.data.ownerId && valid();
+   allow delete: if manager();
+  }
+ }
+}

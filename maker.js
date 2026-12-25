@@ -14,13 +14,13 @@ function card(parent,label,sub){
 bind($('login'),()=>{let provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});return signInWithPopup(auth,provider)})
 bind($('out'),()=>signOut(auth))
 bind($('request'),()=>setDoc(doc(people,user.uid),{email:user.email,name:user.displayName||'',status:'pending',createdAt:serverTimestamp()}))
-const labels={pending:'承認待ち',approved:'承認済み',denied:'却下',revoked:'権限停止'}
+const labels={pending:'承認待ち',approved:'承認済み',denied:'却下',revoked:'利用停止'}
 function manage(s){
  $('people').replaceChildren()
- if(!s.size)$('people').textContent='申請はありません。'
+ if(!s.size)$('people').textContent='利用者はいません。'
  for(const row of s.docs){
  const v=row.data(),a=card($('people'),v.email,v.name+' ／ '+labels[v.status])
- for(const status of (v.status==='approved'?['revoked']:v.status==='pending'?['approved','denied']:['approved'])){
+ for(const status of (v.status==='approved'?['revoked']:v.status==='pending'?['approved','denied','revoked']:['approved'])){
  const name=status==='approved'?'承認':labels[status]
  action(a,name,()=>{if(confirm(v.email+' を'+name+'しますか？'))return updateDoc(row.ref,{status})})
  }
@@ -47,7 +47,11 @@ onAuthStateChanged(auth,async u=>{
  for(const k of ['apply','list','admin','edit'])$(k).hidden=true
  $('items').replaceChildren();$('people').replaceChildren();$('rows').value='';$('title').value=''
  $('start').hidden=!!u;$('out').hidden=!u;$('who').textContent=u?.email||''
+ message('')
  if(!u)return
+ const token=await u.getIdTokenResult().catch(e=>{fail(e);return null})
+ if(!token||generation!==attempt)return
+ if(token.signInProvider!=='google.com'){message('学校のGoogleアカウントを使用してください。');return}
  if(!u.emailVerified||!/^([^@]+)@sagami[.]tokai[.]ed[.]jp$/.test(u.email)){message('学校のGoogleアカウントでログインし直してください。');return}
  let admin=false
  try {
@@ -60,12 +64,35 @@ onAuthStateChanged(auth,async u=>{
  if(admin){
  $('admin').hidden=false;stop.push(onSnapshot(people,manage,fail));openList(true);return
  }
- stop.push(onSnapshot(doc(people,u.uid),s=>{
- if(s.data()?.status==='approved'){openList(false);return}
+ const ref=doc(people,u.uid),auto=!/^[0-9]+$/.test(u.email.split('@')[0])
+ let attempted=false
+ function lock(){
  allowed=false;stopList?.();$('list').hidden=$('edit').hidden=true
- $('apply').hidden=false;$('request').hidden=s.exists()
- $('state').textContent=s.exists()?labels[s.data().status]+' ／ 管理者が承認すると教材を作成できます。':'初回のみ、氏名と学校メールを管理者へ送信します。'
- },fail))
+ $('items').replaceChildren();$('apply').hidden=false;$('request').hidden=true
+ }
+ stop.push(onSnapshot(ref,{includeMetadataChanges:true},async s=>{
+ if(attempt!==generation||s.metadata.hasPendingWrites)return
+ if(s.metadata.fromCache&&!allowed)return
+ const status=s.data()?.status
+ if(status==='approved'&&s.data().email===u.email){if(!allowed)openList(false);return}
+ lock()
+ if(auto&&(!s.exists()||status==='pending')&&!attempted){
+ attempted=true;$('state').textContent='利用資格を確認しています…'
+ try{
+ if(s.exists())await updateDoc(ref,{status:'approved'})
+ else await setDoc(ref,{email:u.email,name:u.displayName||'',status:'approved',createdAt:serverTimestamp()})
+ }catch(e){
+ if(attempt!==generation)return
+ $('state').textContent='自動登録が完了しませんでした。管理者に設定をご確認ください。'
+ fail(e)
+ }
+ return
+ }
+ $('request').hidden=auto||s.exists()
+ $('state').textContent=!s.exists()?'管理者の承認が必要です。氏名と学校メールを登録して申請してください。':
+ status==='revoked'?'利用停止中です。管理者にお問い合わせください。':
+ status==='approved'?'登録したメールアドレスと一致しません。管理者にお問い合わせください。':labels[status]
+ },e=>{if(attempt===generation){lock();fail(e)}}))
 })
 function parse(){
  let data=$('rows').value.trimEnd().split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split('\t').map(s=>s.trim()))
@@ -118,3 +145,4 @@ for(const published of [true,false])bind($(published?'publish':'draft'),async()=
  $('edit').hidden=true;$('list').scrollIntoView()
  if(published)share(ref.id)
 })
+

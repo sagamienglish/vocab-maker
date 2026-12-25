@@ -17,7 +17,7 @@
 #copyResult:not(:empty){margin-top:10px;font-size:15px}
 #makerAddress{margin:8px 0 0}
 </style>
-<nav><button id="login" class="go">学校のGoogleアカウントでログイン</button><a href="study.html?id=demo" target="_blank" rel="noopener">Lesson 9 を体験 ↗</a><button id="trial">作成を試す</button></nav><p>初回は管理者の承認が必要です。体験版は保存・公開されません。</p></section>
+<nav><button id="login" class="go">学校のGoogleアカウントでログイン</button><a href="study.html?id=demo" target="_blank" rel="noopener">Lesson 9 を体験 ↗</a><button id="trial">作成を試す</button></nav><p>学校メールの @ より前が数字のみの場合は管理者の承認が必要です。体験版は保存・公開されません。</p></section>
 <section id="apply" hidden><h2>教員登録</h2><p id="state"></p><button id="request" class="go">利用を申請する</button></section>
 <section id="list" hidden><nav><h2 style="margin-right:auto">単語帳</h2><button id="create" class="go">＋ 新規作成</button></nav><div id="items"></div></section>
 <section id="edit" hidden><h2 id="head"></h2><label>教材タイトル<input maxlength="70" id="title" placeholder="Lesson 10"></label>
@@ -25,7 +25,7 @@
 <nav><button class="go" id="importFile">PDF・画像から取り込む</button><button id="sample">Lesson 9 を読み込む</button><a href="sample.csv" download>記入例 CSV ↓</a></nav>
 <textarea id="rows" rows="9" wrap="off" spellcheck="false" placeholder="1&#9;protect&#9;v&#9;～を守る"></textarea>
 <nav><span id="count"></span><button id="cancel">閉じる</button><button id="preview">プレビュー ↗</button><button id="draft">非公開で保存</button><button class="go" id="publish">公開して共有</button></nav></section>
-<section id="admin" hidden><h2>教員の申請・権限管理</h2><p>氏名は自己申告です。学校メールと教職員名簿を照合してから承認してください。</p><div id="people"></div></section>
+<section id="admin" hidden><h2>利用者一覧・権限管理</h2><p>氏名は自己申告です。学校メールと教職員名簿を照合してから承認してください。</p><div id="people"></div></section>
 <dialog id="share"><h2>生徒用リンク</h2><div id="code"></div><input id="url" readonly><nav><button id="copy" class="go">コピー</button><a id="open" target="_blank" rel="noopener">開く ↗</a><button id="close">閉じる</button></nav></dialog></main>
 <script>
 (()=>{
@@ -50,4 +50,5 @@
  }
 })()
 </script>
-<script type="module" src="maker.js?v=midpoints5"></script><script type="module" src="import.js?v=midpoints5"></script><style>@font-face{font-family:VocabDots;src:url(data:font/ttf;base64,AAEAAAAKAIAAAwAgT1MvMmUF5koAAAEoAAAAYGNtYXAADCB5AAABkAAAADRnbHlmEpyLcgAAAcwAAABIaGVhZDGl1WQAAACsAAAANmhoZWEHWgPjAAAA5AAAACRobXR4BFkAAAAAAYgAAAAGbG9jYQAkAAAAAAHEAAAABm1heHAABgAaAAABCAAAACBuYW1lnUes9wAAAhQAAABmcG9zdACvAAAAAAJ8AAAAJgABAAAAAQAA/0hrK18PPPUAAwPoAAAAAOdTyMYAAAAA51PIxgBxATkDdwG/AAAAAwACAAAAAAAAAAEAAANw/4gAAAPoAHEAcQN3AAEAAAAAAAAAAAAAAAAAAAABAAEAAAACABgAAwAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwPoAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAPz8/PwAAICYgJgNw/4gAAANwAHgAAAAAAAAAAAAAAAAAAAAgAAAD6AAAAHEAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAgJv//AAAgJv//39sAAQAAAAAAAAAAACQAAAADAHEBOQN3Ab8ABwAPABcAABMUIyI1NDMyBRQjIjU0MzIFFCMiNTQzMvdDQ0NDAUBDQ0NDAUBDQ0NDAXxDQ0NDQ0NDQ0NDQwAAAAQANgABAAAAAAABAAkAAAABAAAAAAACAAcACQADAAEECQABABIAEAADAAEECQACAA4AIlZvY2FiRG90c1JlZ3VsYXIAVgBvAGMAYQBiAEQAbwB0AHMAUgBlAGcAdQBsAGEAcgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAKsAAA==) format("truetype");unicode-range:U+2026}#found td:nth-child(4) input{font-family:VocabDots,system-ui,sans-serif}#rows{font-family:VocabDots,monospace}</style></html>
+<script type="module" src="maker.js?v=school12"></script><script type="module" src="import.js?v=midpoints5"></script><style>@font-face{font-family:VocabDots;src:url(data:font/ttf;base64,AAEAAAAKAIAAAwAgT1MvMmUF5koAAAEoAAAAYGNtYXAADCB5AAABkAAAADRnbHlmEpyLcgAAAcwAAABIaGVhZDGl1WQAAACsAAAANmhoZWEHWgPjAAAA5AAAACRobXR4BFkAAAAAAYgAAAAGbG9jYQAkAAAAAAHEAAAABm1heHAABgAaAAABCAAAACBuYW1lnUes9wAAAhQAAABmcG9zdACvAAAAAAJ8AAAAJgABAAAAAQAA/0hrK18PPPUAAwPoAAAAAOdTyMYAAAAA51PIxgBxATkDdwG/AAAAAwACAAAAAAAAAAEAAANw/4gAAAPoAHEAcQN3AAEAAAAAAAAAAAAAAAAAAAABAAEAAAACABgAAwAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwPoAZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAPz8/PwAAICYgJgNw/4gAAANwAHgAAAAAAAAAAAAAAAAAAAAgAAAD6AAAAHEAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAIAAAAAQABAABAAAgJv//AAAgJv//39sAAQAAAAAAAAAAACQAAAADAHEBOQN3Ab8ABwAPABcAABMUIyI1NDMyBRQjIjU0MzIFFCMiNTQzMvdDQ0NDAUBDQ0NDAUBDQ0NDAXxDQ0NDQ0NDQ0NDQwAAAAQANgABAAAAAAABAAkAAAABAAAAAAACAAcACQADAAEECQABABIAEAADAAEECQACAA4AIlZvY2FiRG90c1JlZ3VsYXIAVgBvAGMAYQBiAEQAbwB0AHMAUgBlAGcAdQBsAGEAcgAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAKsAAA==) format("truetype");unicode-range:U+2026}#found td:nth-child(4) input{font-family:VocabDots,system-ui,sans-serif}#rows{font-family:VocabDots,monospace}</style></html>
+
