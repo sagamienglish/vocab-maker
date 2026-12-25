@@ -1249,17 +1249,22 @@ const guideDialog=document.createElement('dialog')
 guideDialog.id='guide13'
 guideDialog.setAttribute('aria-labelledby','guideTitle')
 document.body.append(guideDialog)
+guideDialog.addEventListener('click',e=>{
+ if(e.target!==guideDialog)return
+ const r=guideDialog.getBoundingClientRect()
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)guideDialog.close()
+})
 help.onclick=()=>{
  const page=dlg.hidden?0:!table?1:activity+2
  const titles=['赤シート','リング','並べる','仕分け','ペア合わせ']
  const tips=[
- 'シートを動かし、右下の角で大きさを変えます。左の四角をタップすると習得度が変わります。<br>ENで鉛筆を押すと、隠れた英語を手書きできます。「判定」で正解は1段階上がり、誤答は1段階下がります。未回答はそのまま。同じ解答の再判定は重複して数えません。下線は消しゴムを選んでなぞると消えます。',
+ 'ドラッグで移動、右下の角でサイズ変更。左の□で習得度を変更。<br>ENで鉛筆を押して手書きし、「判定」で答え合わせ。下線は消しゴムでなぞって消せます。',
  '中央に向かってめくり、裏で答えを確認します。左右どちらのカードも外側に引くと外れ、習得度が1段階上がります。斜めに引いてもOK。「取り消す」で直前のカードと習得度を戻せます。',
  'タップで裏返し、ドラッグで移動。右上の印で習得度を変えられます。「配置」で順番・シャッフル・山札を選び、山札をタップして1枚引きます。余白をドラッグして机を移動し、＋／−で倍率を調整します。',
  '好きなカードをタップして裏を確認し、下の4つの山へドラッグします。山に合わせて習得度が変わります。山のカードをタップすると、好きな1枚を机に戻せます。',
  '英語と日本語を重ねるか、順にタップ。空いた場所へドラッグして並べ替えられます。正解は○（◎は維持）。誤答では2組とも未習得に戻り、左に正しい組が並びます。各組をタップすると再挑戦できます。最後は1枚ずつ裏返して復習しましょう。'
  ]
- guideDialog.innerHTML='<form method="dialog"><button aria-label="閉じる">×</button></form><h2 id="guideTitle">'+titles[page]+'の使い方</h2><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語を思い出す設定です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p>'
+ guideDialog.innerHTML='<form method="dialog"><h2 id="guideTitle">'+titles[page]+'の使い方</h2><button aria-label="閉じる">×</button></form><section><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語を思い出す設定です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p></section>'
  const movie=document.createElement('video')
  movie.controls=true;movie.playsInline=true;movie.preload='none'
  movie.src='Sagami_Vocab_CM_60s.mp4'
@@ -1268,8 +1273,10 @@ help.onclick=()=>{
  const watch=document.createElement('button')
  watch.textContent='▶ 紹介動画を見る（60秒）'
  watch.style.cssText='width:100%;border:none;border-radius:12px;margin-top:12px;font-size:16px;background:#115566;color:white;height:46px;float:none'
- watch.onclick=()=>{watch.replaceWith(movie);movie.play().catch(()=>{});movie.scrollIntoView({block:'nearest'})}
- guideDialog.append(watch)
+ watch.onclick=()=>{watch.replaceWith(movie);movie.play().catch(()=>{});body.scrollTop=body.scrollHeight}
+ const body=guideDialog.querySelector('section')
+ if(page===0)body.lastElementChild.textContent='ENは英語、JPは日本語を隠します。復習は◎以外。'
+ body.append(watch)
  guideDialog.onclose=()=>{movie.pause();movie.removeAttribute('src');movie.load()}
  guideDialog.showModal()
 }
