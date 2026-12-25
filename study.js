@@ -83,7 +83,7 @@ draw()
 film.onlostpointercapture=film.onpointercancel=film.onpointerup=()=>start=null
 const modes=document.querySelectorAll('#switch button')
 modes.forEach((btn,i)=>btn.onclick=()=>{
-if(writing)finishWriting();reply.hidden=true;$('#tools').hidden=i===1;main.classList.toggle('jp',i===1)
+setErase(false);if(writing)finishWriting();reply.hidden=true;$('#tools').hidden=i===1;main.classList.toggle('jp',i===1)
 modes.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)))
 reset(true)
 })
@@ -93,6 +93,7 @@ const layouts=[paper,copy].map(root=>({
   heads:Array.from(root.querySelectorAll('h2'))
 }))
 function arrange(mixed){
+  setErase(false)
   const resume=writing;if(resume)finishWriting()
   const order=words.map((_,i)=>i)
   if(mixed)for(let i=order.length-1;i>0;i--){
@@ -234,6 +235,49 @@ function compareSpelling(a,b){
 }
 let marks={}
 try{marks=JSON.parse(localStorage.getItem(key+'marks')||'{}')||{}}catch{}
+function saveMarks(){
+ try{localStorage.setItem(key+'marks',JSON.stringify(marks))}catch{}
+}
+const erase=document.createElement('button')
+erase.id='erase'
+erase.title='消しゴム'
+erase.setAttribute('aria-label','消しゴム')
+erase.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 14 14 3Q15 2 16 3L22 9 11 20H8L3 15Z M8 9 16 17 M10 20H22"/></svg><span>完了</span>'
+panel.insertBefore(erase,$('#score'))
+let stroke=null
+function setErase(on){
+ stroke=null
+ main.classList.toggle('erasing',on)
+ erase.setAttribute('aria-pressed',String(on))
+}
+setErase(false)
+erase.onclick=()=>setErase(!main.classList.contains('erasing'))
+document.addEventListener('keydown',e=>{if(e.key==='Escape')setErase(false)})
+function wipe(x,y){
+ const b=document.elementFromPoint(x,y)?.closest('.row b')
+ if(!b||!paper.contains(b))return
+ const id=b.parentElement.querySelector('input').dataset.id
+ if(!marks[id])return
+ delete marks[id]
+ saveMarks()
+ markWord(id)
+}
+paper.addEventListener('pointerdown',e=>{
+ if(!main.classList.contains('erasing')||!e.isPrimary||e.button||!e.target.closest('.row b'))return
+ paper.setPointerCapture(e.pointerId)
+ stroke=e
+ wipe(e.clientX,e.clientY)
+})
+paper.addEventListener('pointermove',e=>{
+ if(stroke?.pointerId!==e.pointerId)return
+ const dx=e.clientX-stroke.clientX,dy=e.clientY-stroke.clientY
+ const steps=Math.ceil(Math.hypot(dx,dy)/10)
+ for(let i=1;i<=steps;i++)wipe(stroke.clientX+dx*i/steps,stroke.clientY+dy*i/steps)
+ stroke=e
+})
+for(const name of ['pointerup','pointercancel','lostpointercapture'])paper.addEventListener(name,e=>{
+ if(stroke?.pointerId===e.pointerId)stroke=null
+})
 function markWord(id){
  const raw=words[id][0],m=marks[id]
  const indices=Array.from(raw.matchAll(/[^().]/g),v=>v.index).slice(0,clean(raw).length)
@@ -271,7 +315,7 @@ function rememberMistake(id,value,ok){
  marks[id]={diff:[...diff].map(map),gaps:gaps.map(map)}
  }
  }
- try{localStorage.setItem(key+'marks',JSON.stringify(marks))}catch{}
+ saveMarks()
 }
 words.forEach((_,id)=>markWord(id))
 function reveal(row,id,value){
@@ -730,6 +774,7 @@ function closeView(){
 $('#closeCards').onclick=closeView
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeView()})
 function openView(asTable){
+ setErase(false)
  setMode(asTable)
  pinching=false
  returnY=window.scrollY
