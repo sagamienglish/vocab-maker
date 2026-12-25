@@ -737,7 +737,7 @@ let activity=0,sorting=null,pairs=null
 const picker=document.createElement('div')
 picker.id='activities'
 $('#prefs').prepend(picker)
-;['自由','仕分け','英日マッチング'].forEach((name,i)=>{
+;['自由','仕分け','マッチング'].forEach((name,i)=>{
  const b=document.createElement('button')
  b.textContent=name
  b.onclick=()=>{if(activity===i)return;activity=i;sorting=pairs=null;render()}
@@ -845,7 +845,16 @@ function sortView(){
  let size=parseFloat(getComputedStyle(t).fontSize)
  while(size>8&&(t.scrollWidth>width*.91||t.scrollHeight>height*.62))t.style.fontSize=(size-=.5)+'px'
  }
- if(fresh)el.animate([{opacity:0,translate:'0 -24px'},{opacity:1,translate:'0 0'}],{duration:260,easing:'ease-out'})
+ if(fresh&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ const distance=el.offsetTop+height+30,drift=(Math.random()-.5)*width*.32
+ el.style.zIndex=++z
+ const slide=el.animate([
+ {transform:'translate('+drift+'px,-'+distance+'px) rotate('+(drift*.26)+'deg)',boxShadow:'0 16px 24px #44260750',easing:'cubic-bezier(.21,.57,.34,1)'},
+ {offset:.86,transform:'translateY(2px) '+home,boxShadow:'0 4px 7px #44260745'},
+ {transform:home,boxShadow:getComputedStyle(el).boxShadow}
+ ],{duration:420+distance*.24})
+ el.addEventListener('pointerdown',()=>slide.cancel(),{once:true})
+ }
  function flip(){
  if(selected!==null)s.slots[selected]?.el.classList.remove('chosen')
  selected=slot;el.classList.add('chosen');o.back=!o.back;face()
@@ -882,26 +891,29 @@ function matchView(){
  const cards=s.batch
  const pending=cards.filter(c=>!s.done.includes(c.id))
  const held=s.held??=[]
- const left=pending.filter(c=>!held.includes(c))
+ const left=pending.filter(c=>!held.includes(c.id))
  const pile=tray('覚えた',s.done,wide?W*.831:W*.52,wide?H*.27:H*.795,wide?W*.16:W*.46,wide?H*.46:H*.19,'#b0dfc8')
- const missed=tray('まだ覚えていない',held.map(c=>c.id),wide?W*.009:W*.02,wide?H*.27:H*.795,wide?W*.16:W*.46,wide?H*.46:H*.19,'#ffc4ad')
+ const missed=tray('まだ覚えていない',held,wide?W*.009:W*.02,wide?H*.27:H*.795,wide?W*.16:W*.46,wide?H*.46:H*.19,'#ffc4ad')
  missed.id='missed'
  if(held.length){
  const top=held.at(-1),page=missed.lastChild
- page.textContent=words[top.id][top.side]
+ page.textContent=words[top][0]
  missed.setAttribute('role','button');missed.tabIndex=0
- missed.setAttribute('aria-label','一番上のカードを戻す')
+ missed.setAttribute('aria-label','英語と日本語を1組戻す')
  function restore(all){
  if(locked||drag)return
- const list=held.splice(all?0:-1)
+ const ids=held.splice(all?0:-1)
+ const x=missed.offsetLeft+missed.offsetWidth/2,y=missed.offsetTop+missed.offsetHeight*.65
  render()
- for(const c of list)c.el.animate([{opacity:0,translate:(-c.x+W*.09)+'px 0'},{opacity:1,translate:'0 0'}],250)
+ cards.filter(c=>ids.includes(c.id)).forEach((c,i)=>{
+ c.el.animate([{translate:(x-c.x)+'px '+(y-c.y)+'px',scale:'.7'},{translate:'0 0',scale:'1'}],{duration:320,delay:i*24,fill:'backwards',easing:'ease-out'})
+ })
  }
  missed.onclick=()=>restore(false)
  missed.onkeydown=e=>{if(e.key==='Enter')restore(false)}
  control('すべて戻す',()=>restore(true))
  }
- hint.textContent=held.length?'「まだ覚えていない」の山をタップすると、上から1枚ずつ机に戻せます。':'英語と日本語を重ねるか、順にタップ。正解は右の山へ、間違えた2枚は左の山へ。'
+ hint.textContent=held.length?'「まだ覚えていない」の山をタップすると、英日1組ずつ机に戻せます。':'英語と日本語を重ねるか、順にタップ。正解は右へ。間違えたら両方の正しいペアを左へ。'
  if(!pending.length){
  const msg=document.createElement('div');msg.className='empty'
  Object.assign(msg.style,{left:offset+'px',width:area+'px',height:height+'px'})
@@ -926,14 +938,17 @@ function matchView(){
  selected=null
  locked=true
  const correct=a.id===b.id,target=correct?pile:missed
+ const moving=correct?[a,b]:[a,b].flatMap(c=>[c,left.find(other=>other.id===c.id&&other.side!==c.side)])
  if(correct){s.done.push(a.id);checkWord(a.id,true)}
  else{
- held.push(a,b)
+ held.push(a.id,b.id)
  for(const c of [a,b])checkWord(c.id,false)
  }
- for(const c of [a,b])c.el.style.zIndex=++z
- fly(a.el,target);fly(b.el,target,75)
- setTimeout(()=>{if(a.el.isConnected)render()},420)
+ moving.forEach((c,i)=>{
+ c.el.style.zIndex=++z
+ fly(c.el,target,i*80)
+ })
+ setTimeout(()=>{if(a.el.isConnected)render()},350+80*(moving.length-1))
  }
  cards.forEach((o,i)=>{
  if(!left.includes(o))return
