@@ -733,7 +733,184 @@ function tableView(){
  control('表に戻す',()=>{laid.forEach(o=>{o.back=false;place(o)})})
  hint.textContent='カードを動かして重ねる。タップで裏返し、机の余白をドラッグして移動。'
 }
+let activity=0,sorting=null,pairs=null
+const picker=document.createElement('div')
+picker.id='activities'
+$('#prefs').prepend(picker)
+;['自由','仕分け','英日マッチング'].forEach((name,i)=>{
+ const b=document.createElement('button')
+ b.textContent=name
+ b.onclick=()=>{if(activity===i)return;activity=i;sorting=pairs=null;render()}
+ picker.append(b)
+})
+function randomize(a){
+ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+ return a
+}
+function checkWord(id,value){
+ paper.querySelector('input[data-id="'+id+'"]').checked=value
+ saveChecks();sync()
+}
+function tray(label,items,x,y,width,height,tint){
+ const el=document.createElement('div')
+ el.className='tray'
+ Object.assign(el.style,{left:x+'px',top:y+'px',width:width+'px',height:height+'px'})
+ el.style.setProperty('--tape',tint)
+ el.innerHTML='<strong>'+label+'　'+items.length+'</strong>'
+ const count=Math.min(items.length,6)
+ for(let i=0;i<count;i++){
+ const page=document.createElement('i')
+ page.style.transform='translateY('+(-i*2)+'px) rotate('+[2,-3,4,-1,3,-2][i]+'deg)'
+ if(i===count-1)page.textContent=words[items.at(-1)][0]
+ el.append(page)
+ }
+ board.append(el)
+ return el
+}
+function fly(el,target,delay=0){
+ const a=el.getBoundingClientRect(),b=target.getBoundingClientRect()
+ el.style.pointerEvents='none'
+ el.animate([{transform:getComputedStyle(el).transform},{transform:'translate('+(b.left+b.width/2-a.left-a.width/2)+'px,'+(b.top+b.height*.57-a.top-a.height/2)+'px) scale('+Math.min(.86,b.width*.72/a.width,b.height*.55/a.height)+') rotate(-5deg)'}],{delay,duration:330,fill:'forwards',easing:'cubic-bezier(.23,.7,.3,1)'})
+}
+function sortView(){
+ const s=sorting??={todo:shuffled?randomize(deck.slice()):deck.slice(),history:[]}
+ const bins=['まだ覚えていない','あと少し','覚えた'].map((label,i)=>tray(label,s.history.filter(a=>a.bin===i).map(a=>a.id),W*(i+.035)/3,H*.55,W*.31,H*.42,['#ffc4ad','#ffe79f','#b0dfc8'][i]))
+ const id=s.todo[0]
+ let locked=false
+ const retry=s.history.filter(a=>a.bin!==2).map(a=>a.id)
+ control('↶ 戻す',()=>{
+ if(locked)return
+ const last=s.history.pop();checkWord(last.id,last.was);s.todo.unshift(last.id);render()
+ }).disabled=!s.history.length
+ if(id===undefined){
+ const msg=document.createElement('div')
+ msg.className='empty';msg.style.bottom='48%'
+ msg.textContent=retry.length?'復習するカード　'+retry.length+' 枚':'全部覚えました！'
+ board.append(msg)
+ hint.textContent='仕分け結果を「覚えた」に反映しました'
+ control(retry.length?'もう一周':'最初から',()=>{sorting=retry.length?{todo:retry,history:[]}:null;render()},true)
+ return
+ }
+ const el=card(id)
+ el.classList.add('practice','pile')
+ if(s.todo.length===1)el.classList.remove('pile')
+ const width=Math.min(W*.72,H*.71,410)
+ Object.assign(el.style,{width:width+'px',height:width*.58+'px',left:(W-width)/2+'px',top:(H*.52-width*.58)/2+'px',transform:'rotate(-2deg)'})
+ let back=false
+ function flip(){back=!back;el.querySelector('.sheet3').style.transform='rotateY('+(back?180:0)+'deg)'}
+ function drop(i){
+ if(locked||drag)return
+ locked=true
+ s.history.push({id,bin:i,was:known.includes(id)});s.todo.shift()
+ checkWord(id,i===2)
+ fly(el,bins[i])
+ setTimeout(()=>{if(el.isConnected)render()},340)
+ }
+ bins.forEach((b,i)=>{b.onclick=()=>drop(i)})
+ const zone=d=>{
+ const r=board.getBoundingClientRect()
+ return d.py-r.top>H*.52?limit(Math.floor((d.px-r.left)*3/W),0,2):-1
+ }
+ gesture(el,()=>el.classList.add('lift'),(d,x,y)=>{
+ d.px=d.x+x;d.py=d.y+y
+ el.style.transform='translate('+x+'px,'+y+'px) rotate(3deg)'
+ bins.forEach((b,i)=>b.classList.toggle('over',zone(d)===i))
+ },(d,cancel)=>{
+ el.classList.remove('lift')
+ const i=zone(d)
+ if(!cancel&&d.d>=6&&i>=0)return drop(i)
+ bins.forEach(b=>b.classList.remove('over'))
+ el.style.transform='rotate(-2deg)'
+ if(!cancel&&d.d<6)flip()
+ })
+ hint.textContent='残り '+s.todo.length+' 枚　タップで裏返し、下の山へドラッグ。山をタップしても仕分けできます。'
+}
+function matchView(){
+ const s=pairs??={todo:randomize(deck.slice()),done:[],batch:null}
+ if(!s.batch){
+ const ids=[]
+ for(const id of s.todo){
+ if(ids.some(k=>words[k].some((w,j)=>w.trim().toLowerCase()===words[id][j].trim().toLowerCase())))continue
+ ids.push(id)
+ if(ids.length>=Math.min(10,Math.max(3,Math.floor(W*H/38000))))break
+ }
+ s.todo=s.todo.filter(id=>!ids.includes(id))
+ s.batch=randomize(ids.flatMap(id=>[0,1].map(side=>({id,side,r:tilt()*.46}))))
+ }
+ const wide=W>H*1.25,area=wide?W*.81:W,height=wide?H:H*.8
+ const pile=tray('覚えた',s.done,wide?W*.816:W*.28,wide?H*.3:H*.81,wide?W*.17:W*.44,wide?H*.4:H*.175,'#b0dfc8')
+ const cards=s.batch
+ const left=cards.filter(c=>!s.done.includes(c.id))
+ hint.textContent='英語と日本語を重ねるか、順にタップ。正解したペアは「覚えた」の山へ。'
+ if(!left.length){
+ const msg=document.createElement('div');msg.className='empty'
+ Object.assign(msg.style,{width:area+'px',height:height+'px'})
+ msg.textContent=s.todo.length?'全ペア正解！　残り '+s.todo.length+' 組':'全 '+s.done.length+' 組、そろいました！'
+ board.append(msg)
+ control(s.todo.length?'次の組へ ›':'もう一周',()=>{if(s.todo.length)s.batch=null;else pairs=null;render()},true)
+ return
+ }
+ let cols=1,size=0
+ for(let c=1;c<=cards.length;c++){
+ const v=Math.min((area-12)/c,(height-12)/Math.ceil(cards.length/c)/.57,300)
+ if(v>size){size=v;cols=c}
+ }
+ const width=size*.93,h=size*.51
+ let selected=null,locked=false
+ function choose(a,b){
+ if(locked)return
+ selected?.el.classList.remove('chosen')
+ if(!b||a.side===b.side){
+ selected=a===b?null:a;selected?.el.classList.add('chosen');return
+ }
+ selected=null
+ if(a.id!==b.id){
+ for(const c of [a,b])c.el.animate([{translate:'0'},{translate:'-7px'},{translate:'7px'},{translate:'-4px'},{translate:'0'}],240)
+ hint.textContent='もう一度、ペアを探そう。'
+ return
+ }
+ locked=true;s.done.push(a.id);checkWord(a.id,true)
+ for(const c of [a,b])c.el.style.zIndex=++z
+ fly(a.el,pile);fly(b.el,pile,75)
+ setTimeout(()=>{if(a.el.isConnected)render()},420)
+ }
+ cards.forEach((o,i)=>{
+ if(!left.includes(o))return
+ const e=o.el=document.createElement('div')
+ e.className='tile pairCard';e.tabIndex=0;e.setAttribute('role','button')
+ const t=document.createElement('strong')
+ t.lang=o.side?'ja':'en';t.textContent=words[o.id][o.side]
+ e.append(t);board.append(e)
+ o.x=area/2+(i%cols-(cols-1)/2)*size
+ o.y=height/2+(Math.floor(i/cols)-(Math.ceil(cards.length/cols)-1)/2)*size*.57
+ const home='rotate('+o.r+'deg)'
+ Object.assign(e.style,{left:o.x-width/2+'px',top:o.y-h/2+'px',width:width+'px',height:h+'px',transform:home,borderColor:o.side?'#c28245':'#296a71'})
+ let fs=Math.min(26,width*.125)
+ t.style.fontSize=fs+'px'
+ while(fs>8&&(t.scrollHeight>h*.81||t.scrollWidth>width*.91))t.style.fontSize=--fs+'px'
+ e.onkeydown=ev=>{if(ev.key==='Enter')choose(o,selected)}
+ gesture(e,()=>{e.style.zIndex=++z;e.classList.add('lift')},(d,x,y)=>{
+ if(locked)return
+ d.target=left.find(b=>b!==o&&Math.abs(b.x-o.x-x)<size*.5&&Math.abs(b.y-o.y-y)<size*.285)
+ e.style.transform='translate('+x+'px,'+y+'px) rotate(3deg)'
+ left.forEach(b=>b.el.classList.toggle('over',b===d.target))
+ },(d,cancel)=>{
+ e.classList.remove('lift')
+ left.forEach(b=>b.el.classList.remove('over'))
+ if(!cancel&&!locked&&d.d>=6&&d.target&&d.target.side!==o.side&&d.target.id===o.id)return choose(o,d.target)
+ e.style.transform=home
+ if(!cancel&&!locked&&(d.d<6||d.target))choose(o,d.d<6?selected:d.target)
+ })
+ })
+}
+
 function render(){
+ picker.hidden=!table
+ Array.from(picker.children).forEach((b,i)=>pressed(b,i===activity))
+ $('#orderChoice').hidden=table&&activity!==0
+ $('#frontSide').hidden=table&&activity===2
+ board.style.perspective='none'
+
  drag=null;board.replaceChildren();actions.replaceChildren()
  $('#orderBtn').hidden=!table
  pressed($('#orderBtn'),!shuffled)
@@ -741,11 +918,14 @@ function render(){
  pressed($('#ringTab'),!table);pressed($('#tableTab'),table);pressed($('#filterBtn'),only)
  pressed($('#jSide'),ja);pressed($('#eSide'),!ja)
  if(!deck.length){board.innerHTML='<div class="empty">全'+words.length+'語、覚えました！</div>';hint.textContent='';control('全語で復習',()=>{only=false;restart()})}
+ else if(table&&activity===1)sortView()
+ else if(table&&activity===2)matchView()
  else if(table)tableView()
  else ringView()
  sync()
 }
 function restart(mix=false){
+ sorting=pairs=null
  removed=[];notice=""
  deck=words.map((_,i)=>i).filter(i=>!only||!known.includes(i))
  if(mix)for(let i=deck.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
@@ -753,8 +933,8 @@ function restart(mix=false){
 }
 let deskReady=false
 const frontLanguage=[true,false]
-function setMode(isTable){table=isTable;ja=frontLanguage[+isTable]}
-$('#ringTab').onclick=()=>{setMode(false);render()}
+function setMode(isTable){if(!isTable)sorting=pairs=null;table=isTable;ja=frontLanguage[+isTable]}
+$('#ringTab').onclick=()=>{setMode(false);if(only)restart();else render()}
 $('#tableTab').onclick=()=>{if(!table){setMode(true);if(!deskReady)layoutAll();else render()}}
 function language(v){if(ja===v)return;ja=v;frontLanguage[+table]=v;idx=0;laid.forEach(o=>o.back=false);render()}
 $('#jSide').onclick=()=>language(true)
@@ -765,7 +945,7 @@ $('#randomBtn').onclick=()=>{if(table){shuffled=true;layoutAll()}else restart(tr
 let returnY=0
 function closeView(){
  if(dlg.hidden)return
- pinching=false;drag=null;dlg.hidden=true
+ sorting=pairs=null;pinching=false;drag=null;dlg.hidden=true
  document.documentElement.classList.remove('cardView')
  main.hidden=false;panel.hidden=false
  positionPanel();draw()
