@@ -9,9 +9,9 @@
 <section id="list" hidden><nav><h2 style="margin-right:auto">単語帳</h2><button id="create" class="go">＋ 新規作成</button></nav><div id="items"></div></section>
 <section id="edit" hidden><h2 id="head"></h2><label>教材タイトル<input maxlength="70" id="title" placeholder="Lesson 10"></label>
 <label>単語リスト</label><p>Part番号・英語・品詞・日本語・別解（任意）の順で、Excelから貼り付けます。英語と日本語だけの２列も使えます。別解は | で区切ります。</p>
-<nav><button id="sample">Lesson 9 を読み込む</button><a href="sample.csv" download>記入例 CSV ↓</a></nav>
+<nav><button class="go" id="importFile">PDF・画像から取り込む</button><button id="sample">Lesson 9 を読み込む</button><a href="sample.csv" download>記入例 CSV ↓</a></nav>
 <textarea id="rows" rows="9" wrap="off" spellcheck="false" placeholder="1&#9;protect&#9;v&#9;～を守る"></textarea>
 <nav><span id="count"></span><button id="cancel">閉じる</button><button id="preview">プレビュー ↗</button><button id="draft">非公開で保存</button><button class="go" id="publish">公開して共有</button></nav></section>
 <section id="admin" hidden><h2>教員の申請・権限管理</h2><p>氏名は自己申告です。学校メールと教職員名簿を照合してから承認してください。</p><div id="people"></div></section>
 <dialog id="share"><h2>生徒用リンク</h2><div id="code"></div><input id="url" readonly><nav><button id="copy" class="go">コピー</button><a id="open" target="_blank" rel="noopener">開く ↗</a><button id="close">閉じる</button></nav></dialog></main>
-<script type="module" src="maker.js"></script></html>
+<script type="module" src="maker.js"></script><script type="module" src="import.js"></script></html>
