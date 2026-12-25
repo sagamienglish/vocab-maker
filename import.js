@@ -5,7 +5,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="reader" style="width:9
 <div id="pasteZone" contenteditable="true" role="textbox" aria-label="画像の貼り付け欄" style="border:1px dashed #7a9ca2;border-radius:10px;padding:10px;margin:12px 0;color:#506b72">ここを長押ししてペースト</div>
 <img id="pastePreview" hidden alt="貼り付けた画像" style="max-width:100%;max-height:110px">
 <input id="srcFile" type="file" accept="application/pdf,image/*" multiple>
-<nav><select id="cols" aria-label="段組み" style="font:inherit;padding:10px"><option value="0">段組みを自動判定</option><option value="1">１段（左右の表は自動分割）</option><option value="2">左右２段</option></select>
+<nav><select id="cols" aria-label="段組み" style="font:inherit;padding:10px"><option value="2" selected>左右２段</option><option value="0">段組みを自動判定</option><option value="1">１段（左右の表は自動分割）</option></select>
 <label><input type="checkbox" checked id="grid" style="width:auto"> 罫線を検出</label><label>開始Part <input type="number" id="part" min="1" value="1" style="width:80px"></label>
 <label><input type="checkbox" id="force" style="width:auto"> PDFも画像認識</label><button id="extract" class="go">読み取る</button></nav>
 <p id="progress" role="status">左右２段は中央で分割します。まず１枚でお試しください。</p>
@@ -13,7 +13,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="reader" style="width:9
 <div style="overflow:auto;max-height:38dvh"><table style="width:100%;min-width:530px"><thead><tr><th>Part</th><th>英語</th><th>品詞</th><th>日本語</th><th></th></tr></thead><tbody id="found"></tbody></table></div>
 <nav><button id="addRow">＋ 行</button><button id="append">末尾に追加</button><button id="replace" class="go">単語表に反映</button></nav></div>
 <button id="endRead" style="margin-top:16px">閉じる</button></dialog>
-<style>#found input{margin:0;padding:8px 5px;min-width:0}#found td:nth-child(1),#found td:nth-child(3){width:11%}#found td:last-child{width:38px}#found button{padding:7px}#found input:placeholder-shown{background:#fff1da}</style>`)
+<style>#review thead th{position:sticky;top:0;background:white;z-index:2;padding:6px 0}#review details{margin-bottom:8px}#found input{margin:0;padding:8px 5px;min-width:0}#found td:nth-child(1),#found td:nth-child(3){width:11%}#found td:last-child{width:38px}#found button{padding:7px}#found input:placeholder-shown{background:#fff1da}</style>`)
 const dlg=$('reader'),status=t=>$('progress').textContent=t
 let candidate=null
 function headerColors(canvas){
@@ -139,6 +139,7 @@ function lines(items,width,n){
 }
 function parseLines(raw){
  let part=$('part').value||'1'
+ const hasPOS=raw.filter(t=>typeof t==='string'&&/[a-z].*\s(?:動|形|名|代名|副)\s/i.test(t)).length>=2
  for(let text of raw){
  if(Array.isArray(text)){row([part,...text]);continue}
  text=text.replace(/[|｜□☐_]/g,' ').replace(/^[^a-zA-Z0-9]+/,'').replace(/\s+/g,' ').trim()
@@ -155,6 +156,10 @@ function parseLines(raw){
  }
  if(!pos||!/[a-z]/i.test(text.slice(0,pos)))continue
  let en=text.slice(0,pos).trim(),ja=text.slice(pos).replace(/\s+/g,'')
+ if(hasPOS&&/^(代名|名|動|形|副)(?=.)/.test(ja)&&!/(?:^|\s)(n|v|adj|adv|-)$/i.test(en)){
+ const label=ja.startsWith('代名')?'代名':ja[0]
+ row([part,en,label,ja.slice(label.length)]);continue
+ }
  const m=en.match(/\s+(n|v|vt|vi|adj|adv|prep|pron|conj|int|phr|aux|a|-)\.?$/i)
  if(m)en=en.slice(0,m.index).trim()
  if(en&&ja)row([part,en,m?.[1].toLowerCase()||'-',ja])
