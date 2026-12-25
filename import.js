@@ -1,9 +1,12 @@
 const $=id=>document.getElementById(id)
 document.body.insertAdjacentHTML('beforeend',`<dialog id="reader" style="width:930px;max-height:92dvh"><h2>単語表の取り込み</h2>
 <p>英語・品詞（任意）・日本語が横に並ぶ表を選んでください。ファイルはこの端末で処理します。</p>
+<nav><button id="pasteBtn" class="go">画像を貼り付ける</button><small>Ctrl＋V ／ ⌘＋V</small></nav>
+<div id="pasteZone" contenteditable="true" role="textbox" aria-label="画像の貼り付け欄" style="border:1px dashed #7a9ca2;border-radius:10px;padding:10px;margin:12px 0;color:#506b72">ここを長押ししてペースト</div>
+<img id="pastePreview" hidden alt="貼り付けた画像" style="max-width:100%;max-height:110px">
 <input id="srcFile" type="file" accept="application/pdf,image/*" multiple>
 <nav><select id="cols" aria-label="段組み" style="font:inherit;padding:10px"><option value="1">１段</option><option value="2">左右２段</option></select>
-<label>開始Part <input type="number" id="part" min="1" value="1" style="width:80px"></label>
+<label><input type="checkbox" checked id="grid" style="width:auto"> 罫線を検出</label><label>開始Part <input type="number" id="part" min="1" value="1" style="width:80px"></label>
 <label><input type="checkbox" id="force" style="width:auto"> PDFも画像認識</label><button id="extract" class="go">読み取る</button></nav>
 <p id="progress" role="status">左右２段は中央で分割します。まず１枚でお試しください。</p>
 <div id="review" hidden><details><summary>読み取り原文を確認</summary><pre id="sourceText" style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details>
@@ -13,9 +16,46 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="reader" style="width:9
 <style>#found input{margin:0;padding:8px 5px;min-width:0}#found td:nth-child(1),#found td:nth-child(3){width:11%}#found td:last-child{width:38px}#found button{padding:7px}#found input:placeholder-shown{background:#fff1da}</style>`)
 const dlg=$('reader'),status=t=>$('progress').textContent=t
 let job=0
+let pasted=[]
+function clearPaste(){
+ if(pasted.length)URL.revokeObjectURL($('pastePreview').src);pasted=[];$('pastePreview').removeAttribute('src');$('pastePreview').hidden=true
+}
+function acceptImage(images){
+ if(!images.length||!dlg.open||$('extract').disabled)return
+ clearPaste();pasted=images;$('srcFile').value=''
+ const preview=$('pastePreview')
+ preview.src=URL.createObjectURL(images[0]);preview.hidden=false
+ $('review').hidden=true
+ status('画像を'+images.length+'枚貼り付けました。段組みを選んで「読み取る」を押してください。')
+}
+$('srcFile').onchange=()=>{clearPaste();$('review').hidden=true;status('ファイルを選択しました。')}
+document.addEventListener('paste',e=>{
+ if($('edit').hidden||$('extract').disabled||(!dlg.open&&document.querySelector('dialog[open]')))return
+ const imgs=Array.from(e.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'))
+ if(!imgs.length)return
+ e.preventDefault();if(!dlg.open)dlg.showModal();acceptImage(imgs)
+})
+$('pasteBtn').onclick=async()=>{
+ try{
+ const clips=await navigator.clipboard.read()
+ const images=[]
+ for(const clip of clips){
+ const type=clip.types.find(t=>t.startsWith('image/'))
+ if(type)images.push(await clip.getType(type))
+ }
+ if(!images.length)return status('画像がありません。画像そのものをコピーしてください。')
+ acceptImage(images)
+ }catch{
+ $('pasteZone').focus()
+ status('下の貼り付け欄を長押しして「ペースト」を選ぶか、ファイルから選択してください。')
+ }
+}
+$('pasteZone').onbeforeinput=e=>e.preventDefault()
+$('pasteZone').oninput=e=>e.target.replaceChildren()
+
 $('importFile').onclick=()=>dlg.showModal()
 $('endRead').onclick=()=>dlg.close()
-dlg.onclose=()=>{job++;$('found').replaceChildren();$('sourceText').textContent=$('srcFile').value='';$('review').hidden=true;status('教材ごとに読み取り結果を確認してください。')}
+dlg.onclose=()=>{clearPaste();job++;$('found').replaceChildren();$('sourceText').textContent=$('srcFile').value='';$('review').hidden=true;status('教材ごとに読み取り結果を確認してください。')}
 function row(data){
  const r=$('found').insertRow()
  for(const val of data){const i=document.createElement('input');i.value=val;i.placeholder='要確認';r.insertCell().append(i)}
@@ -59,6 +99,7 @@ function lines(items,width,n){
 function parseLines(raw){
  let part=$('part').value||'1'
  for(let text of raw){
+ if(Array.isArray(text)){row([part,...text]);continue}
  text=text.replace(/[|｜□☐_]/g,' ').replace(/^[^a-zA-Z0-9]+/,'').replace(/\s+/g,' ').trim()
  const head=text.match(/^(?:i )?part\s*(\d+)/i)
  if(head){part=head[1];continue}
@@ -76,6 +117,130 @@ function parseLines(raw){
  if(en&&ja)row([part,en,m?.[1].toLowerCase()||'-',ja])
  }
 }
+// Detect long rules separately from the short edges of check boxes.
+function tableGrid(a){
+ const w=a.width,h=a.height,d=a.getContext('2d').getImageData(0,0,w,h).data
+ const lum=new Uint8Array(w*h),bands=[]
+ for(let y=0;y<h;y++){
+  let count=0
+  for(let x=0;x<w;x++){
+   const i=(y*w+x)*4,l=(d[i]+2*d[i+1]+d[i+2])/4
+   lum[y*w+x]=l
+   if(l<222)count++
+  }
+  if(count>w*.59){
+   if(bands.length&&y-bands.at(-1).b<3)bands.at(-1).b=y
+   else bands.push({a:y,b:y})
+  }
+ }
+ const rows=[],headers=[]
+ for(let i=0;i<bands.length;i++){
+  const v=bands[i],next=bands[i+1]
+  if(v.b-v.a>15)headers.push({top:v.a+2,bottom:v.b-1,head:true})
+  if(next&&next.a-v.b>=16&&next.a-v.b<w*.36)rows.push({top:v.b+2,bottom:next.a-1})
+ }
+ if(rows.length<2)return
+ const edges=[],height=rows.reduce((s,r)=>s+r.bottom-r.top,0)
+ for(let x=0;x<w;x++){
+  let count=0
+  for(const {top,bottom} of rows)for(let y=top;y<bottom;y++)if(lum[y*w+x]<219)count++
+  if(count>height*.75){
+   if(edges.length&&x-edges.at(-1).b<4)edges.at(-1).b=x
+   else edges.push({a:x,b:x})
+  }
+ }
+ let xs=edges.map(v=>Math.round((v.a+v.b)/2))
+ if(!xs.length)return
+ if(xs[0]>w*.15)xs.unshift(0)
+ if(xs.at(-1)<w*.85)xs.push(w-1)
+ while(xs.length>3&&xs[1]-xs[0]<w*.16)xs.shift()
+ if(xs.length<3||xs.length>4||xs[1]-xs[0]<w*.2||xs.at(-1)-xs.at(-2)<w*.17)return
+ const entries=[...rows,...headers].sort((a,b)=>a.top-b.top)
+ const regions=[[xs[0],xs[1]],...(xs.length===4?[[xs[1],xs[2]]]:[]),xs.slice(-2)]
+ return {entries,regions,lum}
+}
+function skipSquare(g,w,r,left,right){
+ const {lum}=g,H=r.bottom-r.top
+ // a closed outline near the start, separated from the spelling
+ for(let x=left;x<Math.min(left+(right-left)*.24,right-6);x++){
+  let y=r.top
+  while(y<r.bottom&&lum[y*w+x]>195)y++
+  if(y===r.bottom)continue
+  let z=y
+  while(z<r.bottom&&lum[z*w+x]<205)z++
+  let s=z-y
+  if(s<H*.22||s>H*.88||x+s>=right)continue
+  for(let t=Math.floor(s*.8);t<=s*1.2;t++){
+   let hit=0
+   for(let j=0;j<s;j++)if(lum[(y+j)*w+x+t]<205)hit++
+   if(hit<s*.75)continue
+   hit=0
+   for(let j=0;j<t;j++)if(lum[y*w+x+j]<205&&lum[(z-1)*w+x+j]<205)hit++
+   if(hit>t*.65)return x+t+3
+  }
+ }
+ return left
+}
+async function scanGrid(a,g,worker,active){
+ const {entries,regions,lum}=g,w=a.width
+ const values=entries.map(()=>[])
+ for(let c=0;c<regions.length;c++){
+  const jp=c===regions.length-1,pos=!jp&&c>0
+  await worker.reinitialize(jp?'jpn':'eng')
+  await worker.setParameters({tessedit_pageseg_mode:'6',preserve_interword_spaces:'0',tessedit_char_whitelist:pos?'abcdefghijklmnopqrstuvwxyz-.':''})
+  for(let start=0;start<entries.length;start+=35){
+   if(!active())return []
+   const batch=entries.slice(start,start+35),sheet=document.createElement('canvas')
+   sheet.width=800;sheet.height=batch.length*108
+   const ctx=sheet.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,sheet.width,sheet.height)
+   for(const [j,r] of batch.entries()){
+    if(c&&r.head)continue
+    let l=r.head?0:regions[c][0]+4,b=r.head?w:regions[c][1]-4
+    if(!c&&!r.head)l=skipSquare(g,w,r,l,b)
+    if(r.head){
+     const mid=Math.floor((r.top+r.bottom)/2)
+     while(l<b&&lum[mid*w+l]>160)l++
+     while(b>l&&lum[mid*w+b-1]>160)b--
+     l+=4;b-=4
+    }
+    let x1=b,x2=l,y1=r.bottom,y2=r.top
+    const ink=(x,y)=>r.head?lum[y*w+x]>195:lum[y*w+x]<159
+    for(let y=r.top;y<r.bottom;y++)for(let x=l;x<b;x++)if(ink(x,y)){
+     x1=Math.min(x1,x);x2=Math.max(x2,x);y1=Math.min(y1,y);y2=Math.max(y2,y)
+    }
+    if(x2<=x1||y2<=y1)continue
+    const box=document.createElement('canvas');box.width=x2-x1+1;box.height=y2-y1+1
+    const cx=box.getContext('2d'),im=cx.createImageData(box.width,box.height)
+    for(let y=y1;y<=y2;y++)for(let x=x1;x<=x2;x++){
+     const i=((y-y1)*box.width+x-x1)*4
+     im.data[i]=im.data[i+1]=im.data[i+2]=c||r.head?(ink(x,y)?0:255):Math.max(0,Math.min(255,(lum[y*w+x]-108)*2.1));im.data[i+3]=255
+    }
+    cx.putImageData(im,0,0)
+    const scale=Math.min(3,740/box.width,box.height>(r.bottom-r.top)*.72?82/box.height:44/box.height)
+    ctx.drawImage(box,30,j*108+54-box.height*scale/2,box.width*scale,box.height*scale);box.width=0
+   }
+   const {data}=await worker.recognize(sheet,{}, {tsv:true,text:true})
+   for(const line of data.tsv.split('\n')){
+    const f=line.split('\t')
+    if(f[0]!=='5'||!f[11]?.trim())continue
+    const i=start+Math.floor((+f[7]+f[9]/2)/108)
+    if(!values[i])continue
+    values[i][c]=((values[i][c]||'')+(jp||pos?'':' ')+f[11]).trim()
+   }
+   sheet.width=0
+  }
+ }
+ const output=[]
+ for(const [i,r] of entries.entries()){
+  const v=values[i],en=(v[0]||'').replace(/([a-zA-Z])\.\.\./g,'$1 ...').replace(/^[□☐▢|_]+\s*/,'').trim()
+  if(r.head){const m=en.match(/part\s*(\d+)/i);if(m)output.push('Part '+m[1]);continue}
+  const ja=(v[regions.length-1]||'').replace(/[.。]…/g,'…')
+  if(!en&&!ja)continue
+  output.push([en,regions.length===3?(v[1]||'-').toLowerCase():'-',ja])
+ }
+ return output
+}
+
 function cleanTable(a){
  const ctx=a.getContext('2d'),w=a.width,h=a.height,im=ctx.getImageData(0,0,w,h),d=im.data
  const vert=new Uint32Array(w),dark=new Uint32Array(h)
@@ -106,7 +271,7 @@ class CMapReaderFactory{
  }
 }
 $('extract').onclick=async()=>{
- const files=[...$('srcFile').files];if(!files.length)return status('先にファイルを選択してください。')
+ const files=pasted.length?pasted:[...$('srcFile').files];if(!files.length)return status('先にファイルを選択してください。')
  const j=++job,raw=[],n=+$('cols').value,force=$('force').checked
  let worker,label
  $('extract').disabled=true;$('review').hidden=true;$('found').replaceChildren()
@@ -121,6 +286,12 @@ $('extract').onclick=async()=>{
  for(let k=0;k<n&&j===job;k++){
  const a=document.createElement('canvas');a.width=canvas.width/n;a.height=canvas.height
  a.getContext('2d').drawImage(canvas,-k*a.width,0)
+ const grid=$('grid').checked&&tableGrid(a)
+ if(grid){
+ const extracted=await scanGrid(a,grid,worker,()=>j===job)
+ if(extracted.some(Array.isArray)){raw.push(...extracted);a.width=0;continue}
+ }
+ if($('grid').checked){await worker.reinitialize(['eng','jpn']);await worker.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''})}
  cleanTable(a)
  const {data}=await worker.recognize(a)
  raw.push(...data.text.split('\n').filter(Boolean));a.width=0
@@ -160,7 +331,7 @@ $('extract').onclick=async()=>{
  }
  if(j!==job)return
  $('sourceText').textContent=raw.join('\n');parseLines(raw);$('review').hidden=false
- status($('found').rows.length+' 語の候補を抽出しました。原文と照合してください。')
+ status((raw.some(Array.isArray)?'罫線で分割 ／ ':'')+$('found').rows.length+' 語の候補を抽出しました。原文と照合してください。')
  }catch(e){console.error(e);if(j===job)status('読み取れませんでした。パスワードなしのPDFまたはPNG・JPEGを１枚ずつお試しください。')}
  finally{canvas.width=0;worker?.terminate();$('extract').disabled=false}
 }
