@@ -5,7 +5,7 @@ document.body.insertAdjacentHTML('beforeend',`<dialog id="reader" style="width:9
 <div id="pasteZone" contenteditable="true" role="textbox" aria-label="画像の貼り付け欄" style="border:1px dashed #7a9ca2;border-radius:10px;padding:10px;margin:12px 0;color:#506b72">ここを長押ししてペースト</div>
 <img id="pastePreview" hidden alt="貼り付けた画像" style="max-width:100%;max-height:110px">
 <input id="srcFile" type="file" accept="application/pdf,image/*" multiple>
-<nav><select id="cols" aria-label="段組み" style="font:inherit;padding:10px"><option value="0">段組みを自動判定</option><option value="1">１段</option><option value="2">左右２段</option></select>
+<nav><select id="cols" aria-label="段組み" style="font:inherit;padding:10px"><option value="0">段組みを自動判定</option><option value="1">１段（左右の表は自動分割）</option><option value="2">左右２段</option></select>
 <label><input type="checkbox" checked id="grid" style="width:auto"> 罫線を検出</label><label>開始Part <input type="number" id="part" min="1" value="1" style="width:80px"></label>
 <label><input type="checkbox" id="force" style="width:auto"> PDFも画像認識</label><button id="extract" class="go">読み取る</button></nav>
 <p id="progress" role="status">左右２段は中央で分割します。まず１枚でお試しください。</p>
@@ -324,12 +324,17 @@ $('extract').onclick=async()=>{
  const files=pasted.length?pasted:[...$('srcFile').files];if(!files.length)return status('先にファイルを選択してください。')
  candidate=null;$('applyColor').checked=true
  const j=++job,raw=[],cols=+$('cols').value,force=$('force').checked
- let worker,label
+ let worker,label,two=false
+ function layout(detected){
+ const n=cols===2||detected?2:1
+ if(n===2)two=true
+ return n
+ }
  $('extract').disabled=true;$('review').hidden=true;$('found').replaceChildren()
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
  async function ocr(){
  candidate??=headerColors(canvas)
- const n=cols||splitTable(canvas)
+ const n=layout(splitTable(canvas)===2)
  const base=new URL('.',location.href).href
  if(!worker){
  const T=(await import('./tesseract.esm.min.js')).default
@@ -367,9 +372,12 @@ $('extract').onclick=async()=>{
  return {s:i.str,x:t[4],y:t[5],h:i.height||10,w:i.width}
  })
  if(!force&&items.some(i=>/[ぁ-ヿ一-龯]/.test(i.s))){
- const headings=items.filter(t=>/part/i.test(t.s))
+ const headings=items.filter(t=>/^part(?:\s*\d+)?$/i.test(t.s.trim()))
  const both=headings.some(t=>t.x<v.width*.45)&&headings.some(t=>t.x>=v.width*.48)
- raw.push(...lines(items,v.width,cols||(both?2:1)))
+ const left=items.filter(t=>t.x<v.width*.3&&/[□◇☐]/.test(t.s))
+ const right=items.filter(t=>t.x>=v.width*.48&&/[□◇☐]/.test(t.s))
+ const matched=left.filter(t=>right.some(u=>Math.abs(t.y-u.y)<Math.max(t.h,u.h)*.65)).length
+ raw.push(...lines(items,v.width,layout(both||matched>=3)))
  if(!candidate&&p===1)try{
  const vp=page.getViewport({scale:800/v.width})
  canvas.width=800;canvas.height=Math.min(1600,vp.height)
@@ -396,7 +404,8 @@ $('extract').onclick=async()=>{
  $('choice').hidden=!candidate
  if(candidate)$('palette').style.background=candidate.length===1?candidate[0]:'linear-gradient(45deg,'+candidate.join(',')+')'
  $('sourceText').textContent=raw.join('\n');parseLines(raw);$('review').hidden=false
- status((raw.some(Array.isArray)?'罫線で分割 ／ ':'')+$('found').rows.length+' 語の候補を抽出しました。原文と照合してください。')
+ if(two&&cols===1)$('cols').value='2'
+ status((two?'左右２段 ／ ':'')+(raw.some(Array.isArray)?'罫線で分割 ／ ':'')+$('found').rows.length+' 語の候補を抽出しました。原文と照合してください。')
  }catch(e){console.error(e);if(j===job)status('読み取れませんでした。パスワードなしのPDFまたはPNG・JPEGを１枚ずつお試しください。')}
  finally{canvas.width=0;worker?.terminate();$('extract').disabled=false}
 }
