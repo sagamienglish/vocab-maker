@@ -5,9 +5,32 @@ speaker.id='speaker'
 const soundKey='sagami:vocab:sound'
 let enabled=true,ctx,bus,noise,rip
 try{enabled=localStorage.getItem(soundKey)!=='off'}catch{}
+function stopVoice(){
+ try{window.speechSynthesis?.cancel()}catch{}
+}
+function pronounce(...ids){
+ if(!enabled)return
+ stopVoice()
+ try{
+ const synth=window.speechSynthesis
+ if(!synth||!window.SpeechSynthesisUtterance)return
+ // Queue during the initiating gesture, including multi-row handwriting checks.
+ const voice=synth.getVoices().find(v=>v.localService&&v.lang==='en-US')
+ for(const id of ids){
+ const text=words[id][0].replace(/…+|[.]{2,}|[()（）]/g,' ').replace(/\s+/g,' ').trim()
+ if(!text)continue
+ const utterance=new SpeechSynthesisUtterance(text)
+ utterance.lang='en-US';utterance.rate=.92
+ if(voice)utterance.voice=voice
+ synth.speak(utterance)
+ }
+ }catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()})
+window.addEventListener('pagehide',stopVoice)
 function icon(){
- speaker.title='効果音'+(enabled?'オン':'オフ')
- speaker.setAttribute('aria-label','学習効果音')
+ speaker.title='効果音・英語の発音'+(enabled?'オン':'オフ')
+ speaker.setAttribute('aria-label','効果音・英語の発音')
  speaker.setAttribute('aria-pressed',String(enabled))
  speaker.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="'+(enabled?'M16 8q4 4 0 8M19 5q7 7 0 14':'M16 9l6 6m-6 0l6-6')+'"/></svg>'
 }
@@ -28,6 +51,7 @@ function unlock(){
 for(const ev of ['pointerdown','touchend','keydown','click'])document.addEventListener(ev,unlock,true)
 speaker.onclick=()=>{
  enabled=!enabled
+ if(!enabled)stopVoice()
  try{localStorage.setItem(soundKey,enabled?'on':'off')}catch{}
  if(bus){bus.disconnect();bus=ctx.createGain();bus.connect(ctx.destination)}
  icon();unlock()
@@ -243,6 +267,7 @@ let writing=false,session=0,entries=[],batch=0,following=0,bars=[]
 const pen=$('#pen'),grade=$('#grade'),next=$('#next'),reply=$('#reply')
 const ordered=()=>Array.from(paper.querySelectorAll('.row:not([hidden])'))
 function cancel(){
+ stopVoice()
  session++;busy(false)
 }
 function busy(value){
@@ -470,6 +495,7 @@ function reveal(row,id,value){
  positionPanel()
 }
 grade.onclick=async()=>{
+ pronounce(...entries.map(entry=>entry.id))
  const run=++session;let right=0
  busy(true);reply.textContent=''
  for(const {row,box,f} of entries){row.querySelector('.solution')?.remove();f.value=f.value.toLowerCase();box.classList.remove('correct');box.lastChild.textContent=''}
@@ -540,6 +566,10 @@ const breaks={
  newscaster:'news-cast-er',participate:'par-tic-i-pate',popularity:'pop-u-lar-i-ty',International:'In-ter-na-tion-al',Olympic:'O-lym-pic',Committee:'Com-mit-tee',scholarship:'schol-ar-ship',commentator:'com-men-ta-tor',response:'re-sponse',concentration:'con-cen-tra-tion',athlete:'ath-lete',acknowledge:'ac-knowl-edge',regardless:'re-gard-less',teamwork:'team-work',rocket:'rock-et',powered:'pow-ered',compete:'com-pete',screen:'screen',obtain:'ob-tain',afraid:'a-fraid',venue:'ven-ue',widely:'wide-ly',sharply:'sharp-ly'
 }
 function syllables(s){if(s==='International Olympic Committee')return 'International<br>Olympic Committee';return s.replace(/[a-zA-Z]+/g,w=>(Object.hasOwn(breaks,w)?breaks[w]:w).replaceAll('-','&shy;'))}
+function speakFace(o){
+ if(o.back===ja)pronounce(o.id)
+ else stopVoice()
+}
 function card(id,ring=false){
  const el=document.createElement('div')
  el.className='tile'+(ring?' ringTile':'')
@@ -687,7 +717,11 @@ function ringView(){
  for(const f of page.children)f.style.filter='brightness('+shade+')'
  }
  function finish(toLeft){
- if(toLeft!==left)sound('turn')
+ if(toLeft!==left){
+ sound('turn')
+ if(toLeft===ja)pronounce(cards[n])
+ else stopVoice()
+ }
  const ms=Math.max(100,Math.round(400*Math.abs(p-Number(toLeft))))
  const from=p,t0=performance.now()
  function frame(now){
@@ -839,7 +873,7 @@ function tableView(){
  if(!pile)return
  pile=false;fronts.hidden=false;topCard=null;e.classList.remove('pile');pool.shift();laid.push(o);stack()
  }
- function flip(){sound('flip');lift();o.back=!o.back;o.z=z++;place(o)}
+ function flip(){sound('flip');lift();o.back=!o.back;speakFace(o);o.z=z++;place(o)}
  e.onkeydown=ev=>{if(ev.target===e&&ev.key==='Enter')flip()}
  gesture(e,d=>{
  d.x0=o.x;d.y0=o.y;d.r=o.r;d.pile=pile;if(pile)sound('draw');lift();o.z=z++;place(o);e.classList.add('lift')
@@ -891,7 +925,7 @@ $('#prefs').prepend(picker)
 ;['並べる','仕分け','ペア合わせ'].forEach((name,i)=>{
  const b=document.createElement('button')
  b.textContent=name
- b.onclick=()=>{if(activity===i)return;activity=i;activate()}
+ b.onclick=()=>{if(activity===i)return;stopVoice();activity=i;activate()}
  picker.append(b)
 })
 function randomize(a){
@@ -936,12 +970,13 @@ function recall(s){
  return
  }
  const el=card(id)
+ el.querySelectorAll('.tick').forEach(b=>b.remove())
  el.classList.add('practice')
  const w=Math.min(W*.75,H*1.15,440)
  Object.assign(el.style,{width:w+'px',height:w*.6+'px',left:(W-w)/2+'px',top:(H-w*.6)/2+'px'})
  const face=()=>el.querySelector('.sheet3').style.transform='rotateY('+(s.flipped?180:0)+'deg)'
  face()
- const flip=()=>{s.flipped=!s.flipped;face();options();persist()}
+ const flip=()=>{s.flipped=!s.flipped;speakFace({id,back:s.flipped});face();options();persist()}
  el.onclick=flip;el.onkeydown=e=>{if(e.key==='Enter')flip()}
  function options(){
  actions.replaceChildren()
@@ -979,13 +1014,13 @@ function fly(el,target,delay=0,duration=330){
 function sortView(){
  const s=sorting??={todo:shuffled?randomize(deck.slice()):deck.slice(),history:[]}
  s.slots??=s.todo.splice(0,5).map(id=>({id,back:false}))
- for(const a of s.history)a.bin=level(a.id)
+ // The pile records a decision independently of the four mastery levels.
  const count=()=>s.todo.length+s.slots.filter(Boolean).length
- const bins=[],labels=states
+ const bins=[],labels=['まだ覚えていない','覚えた']
  let selected=null
  function refresh(i){
  const prev=bins[i]
- const b=bins[i]=tray(labels[i],s.history.filter(a=>a.bin===i).map(a=>a.id),W*(i+.035)/4,H*.59,W*.232,H*.38,['#fff','#fff3aa','#b8e7b6','#237658'][i])
+ const b=bins[i]=tray(labels[i],s.history.filter(a=>a.bin===i).map(a=>a.id),W*(i*.5+.015),H*.59,W*.47,H*.38,['#fff','#237658'][i])
  b.dataset.bin=i
  if(prev){prev.replaceChildren(...b.children);b.remove();bins[i]=prev;return}
  b.onclick=e=>{if(selected!==null&&!e.target.closest('i'))drop(selected,i);else openPile(i,s)}
@@ -1002,7 +1037,7 @@ function sortView(){
  })
  undo.hidden=!s.history.length
  if(!count()){
- const retry=s.history.filter(a=>a.bin!==3).map(a=>a.id)
+ const retry=s.history.filter(a=>a.bin===0).map(a=>a.id)
  const msg=document.createElement('div')
  msg.className='empty';msg.style.bottom='48%'
  msg.textContent=retry.length?'復習するカード　'+retry.length+' 枚':'全部覚えました！'
@@ -1023,7 +1058,7 @@ function sortView(){
  s.slots[slot]=s.todo.length?{id:s.todo.shift(),back:false}:null
  if(selected===slot)selected=null
  undo.hidden=false
- setLevel(id,i)
+ if(i===1)setLevel(id,level(id)+1)
  el.classList.remove('chosen','practice')
  el.querySelectorAll('.tick').forEach(b=>b.hidden=true)
  el.style.zIndex=++z
@@ -1067,12 +1102,12 @@ function sortView(){
  }
  function flip(){
  if(selected!==null)s.slots[selected]?.el.classList.remove('chosen')
- selected=slot;el.classList.add('chosen');o.back=!o.back;face()
+ selected=slot;el.classList.add('chosen');o.back=!o.back;speakFace(o);face()
  }
  el.onkeydown=e=>{if(e.key==='Enter')flip()}
  gesture(el,()=>{el.style.zIndex=++z;el.classList.add('lift')},(d,x,y)=>{
  const r=board.getBoundingClientRect()
- d.bin=d.y+y-r.top>H*.565?limit(Math.floor((d.x+x-r.left)*4/W),0,3):-1
+ d.bin=d.y+y-r.top>H*.565?limit(Math.floor((d.x+x-r.left)*2/W),0,1):-1
  el.style.transform='translate('+x+'px,'+y+'px) rotate(3deg)'
  bins.forEach((b,i)=>b.classList.toggle('over',d.bin===i))
  },(d,cancel)=>{
@@ -1168,7 +1203,7 @@ function matchView(){
  }
  cards.forEach((o,i)=>{
  if(!left.includes(o))return
- const e=o.el=document.createElement('div');e.dataset.level=level(o.id);e.dataset.symbol=symbols4[level(o.id)]
+ const e=o.el=document.createElement('div')
  e.className='tile pairCard';e.tabIndex=0;e.setAttribute('role','button')
  const t=document.createElement('strong')
  t.lang=o.side?'ja':'en';t.textContent=words[o.id][o.side]
@@ -1218,7 +1253,7 @@ function render(){
  pressed($('#ringTab'),!table);pressed($('#tableTab'),table);pressed($('#filterBtn'),only)
  pressed($('#jSide'),ja);pressed($('#eSide'),!ja)
  actions.classList.remove('layoutActions')
- if(!deck.length&&!(table&&((activity===1&&sorting?.history.length)||(activity===2&&pairs?.review!=null)))){board.innerHTML='<div class="empty">全'+words.length+'語、覚えました！</div>';hint.textContent='';}
+ if(!deck.length&&!(table&&((activity===1&&sorting?.history.length)||(activity===2&&pairs?.review!=null)))){board.innerHTML=table&&activity===2?'<div class="empty">復習するペアはありません。</div>':'<div class="empty">全'+words.length+'語、覚えました！</div>';hint.textContent='';}
  else if(table&&activity===1)sortView()
  else if(table&&activity===2)matchView()
  else if(table)tableView()
@@ -1255,13 +1290,14 @@ guideDialog.addEventListener('click',e=>{
  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)guideDialog.close()
 })
 help.onclick=()=>{
+ stopVoice()
  const page=dlg.hidden?0:!table?1:activity+2
  const titles=['赤シート','リング','並べる','仕分け','ペア合わせ']
  const tips=[
  'ドラッグで移動、右下の角でサイズ変更。左の□で習得度を変更。<br>ENで鉛筆を押して手書きし、「判定」で答え合わせ。下線は消しゴムでなぞって消せます。',
  '中央に向かってめくり、裏で答えを確認します。左右どちらのカードも外側に引くと外れ、習得度が1段階上がります。斜めに引いてもOK。「取り消す」で直前のカードと習得度を戻せます。',
  'タップで裏返し、ドラッグで移動。右上の印で習得度を変えられます。「配置」で順番・シャッフル・山札を選び、山札をタップして1枚引きます。余白をドラッグして机を移動し、＋／−で倍率を調整します。',
- '好きなカードをタップして裏を確認し、下の4つの山へドラッグします。山に合わせて習得度が変わります。山のカードをタップすると、好きな1枚を机に戻せます。',
+ 'カードを下の山へドラッグ。「覚えた」で習得度が1段階上がり、「まだ覚えていない」では変わりません。山をタップすると1枚戻せます。',
  '英語と日本語を重ねるか、順にタップ。空いた場所へドラッグして並べ替えられます。正解は○（◎は維持）。誤答では2組とも未習得に戻り、左に正しい組が並びます。各組をタップすると再挑戦できます。最後は1枚ずつ裏返して復習しましょう。'
  ]
  guideDialog.innerHTML='<form method="dialog"><h2 id="guideTitle">'+titles[page]+'の使い方</h2><button aria-label="閉じる">×</button></form><section><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語を思い出す設定です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p></section>'
@@ -1275,6 +1311,11 @@ help.onclick=()=>{
  watch.style.cssText='width:100%;border:none;border-radius:12px;margin-top:12px;font-size:16px;background:#115566;color:white;height:46px;float:none'
  watch.onclick=()=>{watch.replaceWith(movie);movie.play().catch(()=>{});body.scrollTop=body.scrollHeight}
  const body=guideDialog.querySelector('section')
+ if(page===4){
+ body.querySelector('h3').remove()
+ body.querySelector('div').remove()
+ body.lastElementChild.remove()
+ }
  if(page===0)body.lastElementChild.textContent='ENは英語、JPは日本語を隠します。復習は◎以外。'
  body.append(watch)
  guideDialog.onclose=()=>{movie.pause();movie.removeAttribute('src');movie.load()}
@@ -1286,6 +1327,8 @@ main.before(bar)
 dlg.querySelector('nav').hidden=true
 $('#tabs').hidden=true
 function toolbar(){
+ const matching=!dlg.hidden&&table&&activity===2
+ meter.querySelectorAll('output,i').forEach(e=>e.hidden=matching)
  extra.hidden=!dlg.hidden&&table
  $('#original').hidden=!dlg.hidden||!main.classList.contains('mixed')
  picker.hidden=dlg.hidden||!table
@@ -1300,7 +1343,7 @@ const bucket=()=>only?'review12':'all12'
 function persist(){
  if(dlg.hidden&&!only&&!writing&&main.clientWidth&&main.clientHeight&&!film.hidden)sheetPosition={x:x/main.clientWidth,y:y/main.clientHeight,w:w/main.clientWidth,h:h/main.clientHeight,jp:main.classList.contains('jp')}
  write('view12',{sheet:sheetPosition,only,activity,ja,mixed:main.classList.contains('mixed'),order:Array.from(paper.querySelectorAll('.row')).map(row=>+row.querySelector('input[data-id]').dataset.id)})
- write(bucket(),{four:true,ringOrder,idx,removed,grid,laid,pool,z,zoom,panX,panY,cw,ch,shuffled,deskReady,sorting,pairs})
+ write(bucket(),{binarySort:true,four:true,ringOrder,idx,removed,grid,laid,pool,z,zoom,panX,panY,cw,ch,shuffled,deskReady,sorting,pairs})
 }
 function loadSession(){
  const v=read(bucket(),{})
@@ -1312,6 +1355,7 @@ function loadSession(){
  grid=!!v.grid;laid=v.laid||[];pool=v.pool||[];z=v.z||2;zoom=v.zoom||1
  panX=v.panX||0;panY=v.panY||0;cw=v.cw;ch=v.ch
  shuffled=!!v.shuffled;deskReady=!!v.deskReady;sorting=v.sorting||null;pairs=v.pairs||null
+ if(sorting&&!v.binarySort)for(const item of sorting.history)item.bin=Number(item.bin===3)
  deck=words.map((_,i)=>i).filter(i=>!only||level(i)!==3)
  notice=''
 }
@@ -1349,10 +1393,12 @@ function activate(){
 }
 filters.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
  if(+only===i)return
+ stopVoice()
  if(writing)finishWriting()
  persist();only=!!i;loadSession();activate()
 })
 function changeMode(i){
+ stopVoice()
  if(dlg.hidden&&i===0||!dlg.hidden&&i===(table?2:1))return
  if(writing)finishWriting()
  setErase(false);persist()
@@ -1366,12 +1412,12 @@ ja=prefs.ja??true;activity=prefs.activity||0
 loadSession()
 notify=(id,v)=>{
 
- if(sorting)for(const a of sorting.history)if(a.id===id)a.bin=v
+ 
  sync()
 }
 modes.forEach((b,i)=>b.onclick=()=>{
  if(writing)finishWriting()
- setErase(false);ja=!i;reply.hidden=true
+ stopVoice();setErase(false);ja=!i;reply.hidden=true
  main.classList.toggle('jp',!!i)
  modes.forEach((btn,k)=>pressed(btn,k===i))
  if(dlg.hidden&&!film.hidden)reset(true)
