@@ -1,3 +1,4 @@
+const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 import {app,db,doc} from './cloud.js'
 import {getDocsFromServer,limit,getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut,collection,setDoc,addDoc,updateDoc,deleteDoc,query,where,onSnapshot,serverTimestamp,qr} from './lib.min.js'
 const $=id=>document.getElementById(id),auth=getAuth(app),decks=collection(db,'decks'),people=collection(db,'teachers')
@@ -74,7 +75,7 @@ function parse(){
  if(r.length===2)r=['1',r[0],'-',r[1]]
  if(r.length===4)r.push('')
  if(r.length!==5||!r[1]||!r[3]||r.some(x=>x.length>200))throw Error((i+1)+'語目を確認してください。タブ区切りの2・4・5列で、各セルは200文字までです。')
- r[0]=r[0].replace(/^part\s*/i,'')||'1';r[2]=r[2]||'-';return r
+ r[0]=r[0].replace(/^part\s*/i,'')||'1';r[2]=r[2]||'-';r[3]=jaDots(r[3]);return r
  })
 }
 function read(){
@@ -86,7 +87,7 @@ function count(){try{$('count').textContent=parse().length+' 語'}catch(e){$('co
 $('rows').oninput=count
 function fill(d){
  $('rows').dataset.palette=JSON.stringify(d.palette||null)
- $('title').value=d.title;$('rows').value=d.rows.map(v=>(Array.isArray(v)?v:JSON.parse(v)).join('\t')).join('\n');count()
+ $('title').value=d.title;$('rows').value=d.rows.map(v=>(Array.isArray(v)?v:JSON.parse(v)).map((t,i)=>i===3?jaDots(t):t).join('\t')).join('\n');count()
 }
 function edit(row,duplicate=false){
  current=duplicate?null:row

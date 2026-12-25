@@ -1,3 +1,4 @@
+const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 async function run(){
 const id=new URL(location.href).searchParams.get('id')
 let deck
@@ -16,7 +17,7 @@ if(Array.isArray(colors)&&colors.length&&colors.length<=4&&colors.every(v=>typeo
 }
 document.querySelector('main').hidden=false
 const esc=t=>t.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const words=rowsData.map(r=>[r[1],r[3]]),alts=i=>rowsData[i][4].split('|').map(x=>x.trim()).filter(Boolean)
+const words=rowsData.map(r=>[r[1],jaDots(r[3])]),alts=i=>rowsData[i][4].split('|').map(x=>x.trim()).filter(Boolean)
 const headsAt=rowsData.map((r,i)=>i===0||r[0]!==rowsData[i-1][0]?i:-1).filter(i=>i>=0)
 const n=words.length,target=Math.ceil(n*.56),split=headsAt.find(i=>i>=n*.45&&i<=n*.68)||Math.min(n,target)
 const key='vocab:'+id+':'+JSON.stringify(rowsData.map(r=>r[1]))+':'

@@ -1,3 +1,4 @@
+const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 const $=id=>document.getElementById(id)
 document.body.insertAdjacentHTML('beforeend',`<dialog id="reader" style="width:930px;max-height:92dvh"><h2>単語表の取り込み</h2>
 <p>英語・品詞（任意）・日本語が横に並ぶ表を選んでください。ファイルはこの端末で処理します。</p>
@@ -97,6 +98,7 @@ $('importFile').onclick=()=>dlg.showModal()
 $('endRead').onclick=()=>dlg.close()
 dlg.onclose=()=>{clearPaste();job++;$('found').replaceChildren();$('sourceText').textContent=$('srcFile').value='';$('review').hidden=true;status('教材ごとに読み取り結果を確認してください。')}
 function row(data){
+ data[3]=jaDots(data[3])
  const r=$('found').insertRow()
  for(const val of data){const i=document.createElement('input');i.value=val;i.placeholder='要確認';r.insertCell().append(i)}
  const b=document.createElement('button');b.textContent='×';b.onclick=()=>r.remove();r.insertCell().append(b)
@@ -107,6 +109,7 @@ for(const id of ['replace','append'])$(id).onclick=()=>{
  for(const tr of $('found').rows){
  const cells=[...tr.querySelectorAll('input')].map(i=>i.value.trim().replace(/[\t\r\n]/g,' '))
  if(!cells[1]||!cells[3]){status('英語・日本語が空欄の行を修正するか削除してください。');tr.querySelectorAll('input')[cells[1]?3:1].focus();return}
+ cells[3]=jaDots(cells[3])
  result.push(cells.join('\t'))
  }
  if(!result.length)return
