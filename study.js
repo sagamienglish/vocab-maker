@@ -631,7 +631,7 @@ $('#mix').onclick=()=>{
 }
 let ringOrder
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
-function shiftDesk(update,dir,horizontal=false){
+function shiftDesk(update,dir){
  if(reduced()||drag){update();return}
  dlg.querySelectorAll('.oldDesk').forEach(e=>e.remove())
  const old=board.cloneNode(true)
@@ -644,10 +644,10 @@ function shiftDesk(update,dir,horizontal=false){
  old.inert=true
  update()
  dlg.append(old)
- const timing={duration:horizontal?540:570,easing:'cubic-bezier(.4,0,.17,1)'}
+ const timing={duration:570,easing:'cubic-bezier(.4,0,.17,1)'}
  const travel=dir*board.offsetHeight
- const out=horizontal?[{transform:'translateX(0)'},{transform:'translateX('+dir*103+'%)'}]:[{}, {transform:'translateY('+(-travel)+'px)'}]
- const into=horizontal?[{transform:'translateX('+(-dir*12)+'%)'},{transform:'none'}]:[{transform:'translateY('+travel+'px)'},{transform:'none'}]
+ const out=[{}, {transform:'translateY('+(-travel)+'px)'}]
+ const into=[{transform:'translateY('+travel+'px)'},{transform:'none'}]
  const anim=old.animate(out,timing)
  anim.onfinish=anim.oncancel=()=>old.remove()
  board.animate(into,timing)
@@ -672,14 +672,24 @@ function shuffleTable(){
  }
 }
 
-function putBack(v){
+function putBack(v,origin){
  if(!removed.includes(v))return
  removed.splice(removed.indexOf(v),1)
  if(only&&level(v.id)===3){persist();only=false;loadSession();removed=removed.filter(x=>x.id!==v.id);toolbar()}
  if(only)reconcile()
  const available=ringOrder?[...ringOrder.filter(id=>deck.includes(id)),...deck.filter(id=>!ringOrder.includes(id))]:deck
  idx=Math.max(0,available.filter(id=>!removed.some(x=>x.id===id)).indexOf(v.id))
- sound('metal');render()
+ render()
+ const page=board.querySelector('[data-return-page]')
+ if(!origin||!page||reduced()){sound('metal');return}
+ const dest=page.getBoundingClientRect()
+ const dx=origin.left+origin.width/2-dest.left-dest.width/2
+ const dy=origin.top+origin.height/2-dest.top-dest.height/2
+ const flight=page.animate([
+ {transform:'translate('+dx+'px,'+dy+'px) scale('+origin.width/dest.width+') rotate('+(dx<0?-6:6)+'deg)'},
+ {offset:.73,transform:'translate(18px,-15px) scale(1.025) rotate(1.8deg)',boxShadow:'0 14px 23px #452b1740'},
+ {transform:'none'}],{duration:550,easing:'cubic-bezier(.34,.05,.24,1)'})
+ flight.onfinish=()=>{if(page.isConnected&&!table&&!dlg.hidden)sound('metal')}
 }
 function foldCorners(){
  board.querySelectorAll('.scraps.open').forEach(pile=>pile.fold())
@@ -707,8 +717,8 @@ function corners(){
  }
  }
  pile.fold=()=>setOpen(false)
- function select(v){
- if(pile.classList.contains('open'))putBack(v)
+ function select(v,e){
+ if(pile.classList.contains('open'))putBack(v,e.getBoundingClientRect())
  else{foldCorners();setOpen(true)}
  }
  for(const [i,v] of recent.entries()){
@@ -719,20 +729,21 @@ function corners(){
  e.style.setProperty('--fan',((k%2?-1:1)*108*i)+'%')
  e.style.transform='rotate('+((v.id*7)%13-6)+'deg)'
  e.style.zIndex=3-i
- e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();select(v)}}
- e.onclick=ev=>{if(ev.detail===0&&ev.pointerType!=='touch')select(v)}
+ e.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();select(v,e)}}
+ e.onclick=ev=>{if(ev.detail===0&&ev.pointerType!=='touch')select(v,e)}
  gesture(e,d=>{d.open=pile.classList.contains('open')},(d,x,y)=>{
  if(!d.open)return
  d.dx=x;d.dy=y;e.classList.add('moving')
  e.style.transform='translate('+x+'px,'+y+'px) rotate(3deg)'
  },(d,cancel)=>{
+ const origin=e.getBoundingClientRect()
  e.classList.remove('moving');e.style.transform='rotate('+((v.id*7)%13-6)+'deg)'
  if(cancel)return
- if(d.d<6){select(v);return}
+ if(d.d<6){select(v,e);return}
  if(!d.open)return
  const r=board.getBoundingClientRect(),x=d.x-r.left+(d.dx||0),y=d.y-r.top+(d.dy||0)
  const width=Math.min(W*.455,H*1.16,600)
- if(Math.abs(x-W/2)<=width+10&&Math.abs(y-H*.48)<=width*.30+12)putBack(v)
+ if(Math.abs(x-W/2)<=width+10&&Math.abs(y-H*.48)<=width*.30+12)putBack(v,origin)
  })
  pile.append(e)
  }
@@ -815,6 +826,7 @@ function ringView(){
  }
  board.style.perspective='2200px'
  const l=leaf(idx-1,true),r=leaf(idx,false)
+ if(r)r.el.dataset.returnPage=""
  function startTurn(v){
  if(locked||!v)return
  locked=true
@@ -1527,31 +1539,48 @@ filters.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{
  if(writing)finishWriting()
  persist();only=!!i;loadSession();activate()
 })
-function slidePaper(){
- if(reduced())return
- const rect=main.getBoundingClientRect()
- const sheet=main.cloneNode(true)
- sheet.inert=true
- const cover=document.createElement('div')
- cover.className='paperExit'
- Object.assign(sheet.style,{position:'absolute',margin:0,left:rect.left+'px',width:rect.width+'px',top:(rect.top-bar.getBoundingClientRect().bottom)+'px'})
- cover.append(sheet);document.body.append(cover)
- const anim=cover.animate([{transform:'translateX(0)'},{transform:'translateX(104%) rotate(1deg)'}],{duration:540,easing:'cubic-bezier(.4,0,.17,1)'})
- anim.onfinish=anim.oncancel=()=>cover.remove()
+// Two adjacent views on one moving surface, below the stationary toolbar.
+function snapshot(){
+ const source=dlg.hidden?main:dlg
+ const view=source.cloneNode(true)
+ const rect=source.getBoundingClientRect()
+ const canvases=source.querySelectorAll('canvas')
+ view.querySelectorAll('canvas').forEach((c,i)=>{if(c.width&&c.height)c.getContext('2d').drawImage(canvases[i],0,0)})
+ Object.assign(view.style,{position:'absolute',margin:0,left:rect.left+'px',width:rect.width+'px',top:(rect.top-bar.getBoundingClientRect().bottom)+'px'})
+ if(source===dlg){
+ view.style.background=getComputedStyle(board).background
+ view.querySelector("#board").style.boxShadow="none"
+ view.querySelectorAll("#help,.modeDock").forEach(el=>el.style.visibility="hidden")
+ }
+ const frame=document.createElement('div')
+ frame.style.cssText='position:absolute;inset:0;overflow:hidden'
+ frame.append(view)
+ return frame
 }
 function changeMode(i){
+ const from=dlg.hidden?0:table?2:1
+ if(from===i)return
  document.querySelector('.paperExit')?.remove()
  dlg.querySelectorAll('.oldDesk').forEach(e=>e.remove())
  stopVoice()
- if(dlg.hidden&&i===0||!dlg.hidden&&i===(table?2:1))return
  if(writing)finishWriting()
  setErase(false);persist()
- if(!i){closeView();activate();return}
- const horizontalDesk=!dlg.hidden&&table!==(i===2)
- if(dlg.hidden){slidePaper();returnY=scrollY;main.hidden=panel.hidden=true;document.documentElement.classList.add('cardView');dlg.hidden=false}
- const switchView=()=>{table=i===2;pinching=false;drag=null;activate()}
- if(horizontalDesk)shiftDesk(switchView,i===2?1:-1,true)
- else switchView()
+ const before=reduced()?null:snapshot()
+ if(!i){closeView();activate()}
+ else{
+ if(dlg.hidden){returnY=scrollY;main.hidden=panel.hidden=true;document.documentElement.classList.add('cardView');dlg.hidden=false}
+ table=i===2;pinching=false;drag=null;activate()
+ }
+ if(!before)return
+ const after=snapshot(),dir=Math.sign(i-from)
+ const cover=document.createElement('div'),desk=document.createElement('div')
+ cover.className='paperExit';cover.inert=true
+ cover.style.background=getComputedStyle(board).background
+ desk.style.cssText='position:absolute;inset:0'
+ after.style.left=dir*100+'%';after.style.width='100%'
+ desk.append(before,after);cover.append(desk);document.body.append(cover)
+ const anim=desk.animate([{transform:'translateX(0)'},{transform:'translateX('+(-dir*100)+'%)'}],{duration:620,easing:'cubic-bezier(.42,0,.22,1)'})
+ anim.onfinish=anim.oncancel=()=>cover.remove()
 }
 topbar.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>changeMode(i))
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.hidden&&!document.querySelector('dialog[open]'))changeMode(0)})
