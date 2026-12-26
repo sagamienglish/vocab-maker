@@ -526,7 +526,7 @@ grade.onclick=async()=>{
  }
  for(const bar of bars)bar.lastChild.textContent=right+' / '+entries.length+' 正解'
  reply.textContent=right+' / '+entries.length+' 正解'+(right===entries.length?'！':'　× は書き直せます')
- cancel()
+ busy(false) // The queued pronunciations outlast the grading animation.
 }
 reset();window.addEventListener('resize',draw)
 
