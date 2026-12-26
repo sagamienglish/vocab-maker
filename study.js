@@ -136,8 +136,9 @@ else if(id==='preview')deck=JSON.parse(sessionStorage.preview)
 else {const {db,getDoc,doc}=await import('./cloud.js');deck=(await getDoc(doc(db,'decks',id))).data();if(!deck?.published)throw Error()}
 const rowsData=deck.rows.map(v=>Array.isArray(v)?v:JSON.parse(v))
 if(!rowsData.length||rowsData.length>200||rowsData.some(r=>![5,6].includes(r.length)||!r.every(x=>typeof x==='string'&&x.length<=200)))throw Error()
-document.title=deck.title
-document.querySelector('h1').firstChild.textContent=deck.title+' '
+const studyTitle=deck.title.replace(/^【[中高][１２３]】 /,'')
+document.title=studyTitle
+document.querySelector('h1').firstChild.textContent=studyTitle+' '
 let enBand='#ff96c8',jpBand='#105366'
 const colors=deck.palette
 if(Array.isArray(colors)&&colors.length&&colors.length<=4&&colors.every(v=>typeof v==='string'&&/^#[a-f0-9]{6}$/i.test(v))){
