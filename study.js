@@ -75,6 +75,24 @@ function sound(name,delay=0){
  s.buffer=noise;f.type='bandpass';f.frequency.value=h;f.Q.value=.74;s.connect(f);play(s,d,g,w,f)
  }
  switch(name){
+ case 'slideSheet':case 'dealSheet':{
+ // Soft sliding friction, a brief flutter and a muted edge landing.
+ const deal=name==='dealSheet'
+ const length=deal?.49:.37
+ const buf=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*length),ctx.sampleRate)
+ const data=buf.getChannelData(0)
+ let low=0,mid=0
+ for(let i=0;i<data.length;i++){
+ const t=i/ctx.sampleRate,u=t/length,n=Math.random()*2-1
+ low+=.065*(n-low);mid+=.36*(n-mid)
+ const rub=Math.sin(Math.PI*u)**1.6*(.84+.09*Math.sin(91*t)+.07*Math.sin(162*t))
+ const edge=deal?Math.exp(-((u-.79)**2)/.00085)+.4*Math.exp(-((u-.89)**2)/.0005):0
+ data[i]=rub*(.44*low+.29*(mid-low)+.045*n)+edge*(.75*low+.11*n)
+ }
+ const src=ctx.createBufferSource();src.buffer=buf
+ play(src,length,deal?.49:.34)
+ break
+ }
  case 'tear':
  if(rip){const s=ctx.createBufferSource();s.buffer=rip;const v=ctx.createGain();v.gain.value=.4;s.connect(v);v.connect(bus);s.start(start)}
  else for(let i=0;i<14;i++)paper(1500+Math.random()*3000,.09,.21,i*.028)
@@ -1468,7 +1486,20 @@ quiz.onclick=()=>{
  stopVoice();persist();unlock()
  const room=document.createElement('dialog'),frame=document.createElement('iframe')
  room.id='testRoom';frame.title='単語テスト'
- const prev=document.documentElement.style.overflow
+ const root=document.documentElement,vv=window.visualViewport
+ const fitRoom=()=>{
+ if(!room.open||vv&&vv.scale!==1)return
+ const height=Math.round(vv?.height||innerHeight)
+ const top=Math.round(vv?.offsetTop||0)
+ room.style.top=top+'px'
+ room.style.height=height+'px'
+ const doc=frame.contentDocument,field=doc?.activeElement
+ if(field?.tagName==='INPUT'){
+ const r=field.getBoundingClientRect()
+ if(r.bottom>height-8||r.top<8)frame.contentWindow.scrollBy(0,r.top-height/2)
+ }
+ }
+ const resize=()=>requestAnimationFrame(fitRoom)
  const y0=scrollY
  let exit,closing=false
  const leave=()=>{
@@ -1476,12 +1507,15 @@ quiz.onclick=()=>{
  closing=true
  const finish=()=>{
  room.close();room.remove()
- document.documentElement.style.overflow=prev
+ vv?.removeEventListener('resize',resize)
+ vv?.removeEventListener('scroll',resize)
+ window.removeEventListener('resize',resize)
+ root.classList.remove('testing')
  window.scrollTo(0,y0)
  quiz.focus({preventScroll:true})
  }
  if(reduced())return finish()
- sound('turn')
+ sound('slideSheet')
  frame.animate([{transform:'none'},{transform:'translateY(-108%) rotate(-2deg)'}],{duration:370,easing:'ease-in',fill:'forwards'}).finished.then(finish)
  }
  room.oncancel=e=>{e.preventDefault();if(exit)exit();else leave()}
@@ -1497,19 +1531,23 @@ quiz.onclick=()=>{
  const paper=frame.contentDocument.querySelector('main')
  frame.style.visibility='visible'
  if(reduced())return
- sound('turn')
+ sound('dealSheet')
  paper.animate([{transform:'translateY(-110%) rotate(-2deg)'},{offset:.84,transform:'translateY(5px) rotate(.2deg)'},{transform:'none'}],{duration:540,easing:'cubic-bezier(.2,.72,.3,1)',fill:'backwards'})
  }
  const page=main.cloneNode(true),rect=main.getBoundingClientRect()
  page.inert=true
  Object.assign(page.style,{position:'absolute',margin:0,width:rect.width+'px',left:rect.left+'px',top:rect.top+'px'})
- frame.src='quiz.html?v=21'
+ frame.src='quiz.html?v=22'
  room.append(page);document.body.append(room);room.showModal()
- document.documentElement.style.overflow='hidden'
+ root.classList.add('testing')
+ vv?.addEventListener('resize',resize)
+ vv?.addEventListener('scroll',resize)
+ window.addEventListener('resize',resize)
+ fitRoom()
  function deal(){page.remove();if(!closing)room.append(frame)}
  if(reduced())deal()
  else{
- sound('turn')
+ sound('slideSheet')
  page.animate([{transform:'none'},{transform:'translateY('+(innerHeight-rect.top+100)+'px) rotate(3deg)'}],{duration:440,easing:'ease-in',fill:'forwards'}).finished.then(()=>setTimeout(deal,120))
  }
 }
