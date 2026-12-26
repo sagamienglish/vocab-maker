@@ -1,0 +1,49 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>単語テスト｜20問</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#222723;background:repeating-linear-gradient(1deg,#8048120a 0 1px,transparent 2px 6px),linear-gradient(96deg,#d6aa78,#efd1aa,#d4a374);font:16px system-ui,sans-serif;min-height:100dvh;padding:2vh 2vw}
+main{max-width:1260px;margin:auto;background:#fffef9;box-shadow:0 3px 12px #48250842,0 2px #eee8d9,0 4px #fffaf1;padding:1.4vh 2.6vw 2vh;position:relative}
+main:after{content:'';position:absolute;inset:0;pointer-events:none;opacity:.055;background:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='f'%3E%3CfeTurbulence baseFrequency='.8' numOctaves='3'/%3E%3C/filter%3E%3Cpath filter='url(%23f)' opacity='.9' d='M0 0h180v180H0z'/%3E%3C/svg%3E") 0 0/180px}
+aside,footer{display:flex;align-items:center;gap:14px}aside{justify-content:flex-end;margin-bottom:1.2vh}time{font:bold 20px monospace;font-variant-numeric:tabular-nums}button{font:600 16px system-ui;cursor:pointer;color:white;background:#125863;border:0;border-radius:9px;padding:12px 22px}button:disabled{opacity:.65}#audio{background:none;color:#315959;padding:6px;display:flex}section{display:grid;grid-template-columns:1fr 1fr;gap:2.4vw}article{border:2.5px solid}
+label{display:grid;grid-template-columns:10% 37% 53%;align-items:stretch;min-height:max(47px,7.42dvh);border-bottom:1px solid}label:last-child{border:none}b,span{display:flex;align-items:center}b{justify-content:center;font:700 clamp(18px,2vw,28px) Arial;border-right:2px solid}span{padding:3px 5px;font-size:clamp(13px,1.42vw,19px);line-height:1.24;border-right:1.5px dashed}
+div{position:relative;display:grid;min-width:0}input{width:100%;min-width:0;border:0;background:none;text-align:center;font:clamp(17px,2vw,27px) 'Bradley Hand','Segoe Print',Georgia,serif;color:#33404b;border-radius:0}input:focus{outline:2px solid #287a75;outline-offset:-2px;background:#eff9f3}div svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:1}div path{fill:none;stroke:#e93432;stroke-width:4;stroke-linecap:round;stroke-dasharray:1;animation:draw .36s ease-out both}@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+small{display:block;text-align:center;color:#ce2524;font:bold 16px Georgia;overflow-wrap:anywhere;padding-bottom:3px}
+footer{margin-top:1.6vh;min-height:55px}#score{border-bottom:2px solid #222;min-width:132px;text-align:right;font:bold 22px Arial;margin-left:auto;padding-right:8px}em{display:inline-block;color:#df322d;font:italic 46px 'Bradley Hand',Georgia;transform:rotate(-8deg);margin-right:12px}#status{font-size:14px;color:#536260}dialog{border:none;border-radius:12px;padding:24px}dialog::backdrop{background:#11232355}dialog button:first-of-type{background:#e8eeee;color:#164950}
+@media(max-width:760px){section{grid-template-columns:1fr}footer{flex-wrap:wrap}#status{width:100%}aside{position:sticky;top:0;background:#fffef9;z-index:3}label{min-height:55px}span{font-size:14px}main{padding-bottom:22px}}
+#historyBtn{margin-right:auto;background:#edf3f2;color:#215453;padding:7px 18px}
+.ready section{filter:blur(7px);opacity:.68;pointer-events:none}
+.ready #go{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:28px;letter-spacing:.08em;padding:21px 58px;white-space:nowrap;box-shadow:0 5px 0 #0c3c45,0 10px 26px #24494635;z-index:2}
+.ready #go:active{top:50.4%}
+#status{color:#d33230;font:italic 600 clamp(19px,2.6vw,34px) 'Bradley Hand','Segoe Print',cursive;transform:rotate(-3deg);margin-left:auto}
+#score{margin-left:0;position:relative}
+div.wrong{display:flex;align-items:center;overflow:hidden;padding-right:28px}
+.wrong input{display:none}
+.wrong i,.wrong small{white-space:pre;display:block;flex:1;min-width:0;text-align:center;padding:0;font:18px Georgia;color:#485159}
+.wrong small{color:#d32928;font-weight:bold}
+.wrong u{text-underline-offset:3px;text-decoration-thickness:2px}
+.wrong svg{left:auto;right:2px;width:26px}
+#flower{position:absolute;width:120px;height:105px;bottom:-17px;right:27px;pointer-events:none;transform:rotate(-14deg)}
+#flower path{fill:none;stroke:#e83031;stroke-width:2.6;stroke-linecap:round;stroke-dasharray:1;animation:draw 1.3s linear both}
+#historyBox{width:min(460px,94vw);max-height:80vh;color:#243d3d}#closeLog{float:right;padding:8px 14px}#records{border:none;clear:both}details{padding:13px 0;border-top:1px solid #aaa}summary{cursor:pointer;font-size:15px}details p{font-size:14px}
+@media(max-width:760px){#status{text-align:right}.ready #go{position:fixed}#score{margin-left:auto}}
+.ink{display:none}.written:not(.wrong) .ink{display:block;position:absolute;top:50%;transform:translateY(-50%);width:100%;overflow:hidden;white-space:pre;text-align:center;font:18px "Bradley Hand",Georgia,serif;color:#33404b;pointer-events:none}.written:not(.wrong) input:not(:focus){opacity:0}.wrong i{overflow:hidden}input{min-height:0;padding:0}main:not(.ready) footer{justify-content:flex-end}time{display:block;text-align:right;margin:0 0 1vh}footer{gap:9px;flex-wrap:wrap}#historyBtn{margin:0}#audio{margin-right:auto}#learn{background:#e8efed;color:#174c50;margin-left:3px}footer button{padding:11px 14px}
+#records summary{display:flex;justify-content:space-between;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+#records strong{font:italic 700 32px Georgia;color:#c42f32;min-width:80px;text-align:right}
+#records small{display:inline;color:#596360;font:14px system-ui}
+#records summary:after{content:'⌄'}#records details[open] summary:after{transform:rotate(180deg)}
+#records summary::-webkit-details-marker{display:none}
+@media(max-width:760px){#records summary{flex-wrap:wrap}#status:empty{display:none}#learn{margin-left:auto}footer{gap:5px}footer button{padding:9px;font-size:14px}}
+#learn{font-size:14px;padding:8px 11px;min-height:44px;margin-left:16px}#go[data-grade]{font-size:21px;padding:13px 28px;min-height:56px;font-weight:700}
+
+body{background:transparent;padding:1.2dvh 2vw}
+main{padding:1vh 2vw 1.2vh}
+#den{display:inline;border:0;font:inherit}
+label{min-height:clamp(45px,calc((94dvh - 105px)/10),85px)}
+footer{margin-top:1vh}
+#records strong{display:inline}
+@media(max-width:760px){.ready #go{position:fixed}}
+</style>
+<main class="ready"><time>00:00</time>
+<section><article></article><article></article></section>
+<footer><button id="historyBtn">履歴</button><button id="audio" aria-label="ペンの音" aria-pressed="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9H6L12 4V20L6 15H2Z"/><path id="wave" d="M15 8Q19 12 15 16M18 5Q25 12 18 19"/></svg></button><output id="status"></output><output id="score"><em></em><span id="den"></span></output><button id="go">スタート</button><button id="learn">学習に戻る</button></footer></main>
+<dialog id="historyBox"><button id="closeLog">閉じる</button><h3>テスト履歴</h3><article id="records"></article></dialog><dialog id="confirmBox"><p></p><button id="back">解答に戻る</button> <button id="yes">採点する</button></dialog>
+<script src="quiz.js?v=21"></script></html>

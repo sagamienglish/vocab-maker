@@ -1459,11 +1459,66 @@ help.onclick=()=>{
  guideDialog.showModal()
 }
 
-bar.append(topbar,$('#switch'),filters,picker,extra,meter)
+const quiz=document.createElement('button')
+quiz.id='quiz'
+quiz.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 2h11l5 5v15H4zM15 2v6h5M7 10h5M7 14h5M7 18h4"/><circle cx="16.5" cy="16" r="3.5" stroke="#e54551"/></svg>単語テスト'
+bar.append(topbar,$('#switch'),filters,picker,extra,quiz,meter)
+quiz.onclick=()=>{
+ if(!dlg.hidden||document.querySelector('#testRoom'))return
+ stopVoice();persist();unlock()
+ const room=document.createElement('dialog'),frame=document.createElement('iframe')
+ room.id='testRoom';frame.title='単語テスト'
+ const prev=document.documentElement.style.overflow
+ const y0=scrollY
+ let exit,closing=false
+ const leave=()=>{
+ if(closing)return
+ closing=true
+ const finish=()=>{
+ room.close();room.remove()
+ document.documentElement.style.overflow=prev
+ window.scrollTo(0,y0)
+ quiz.focus({preventScroll:true})
+ }
+ if(reduced())return finish()
+ sound('turn')
+ frame.animate([{transform:'none'},{transform:'translateY(-108%) rotate(-2deg)'}],{duration:370,easing:'ease-in',fill:'forwards'}).finished.then(finish)
+ }
+ room.oncancel=e=>{e.preventDefault();if(exit)exit();else leave()}
+ const failed=()=>{leave();alert('テストを開けませんでした。再読み込みしてください。')}
+ frame.onerror=failed
+ frame.onload=()=>{
+ if(closing)return
+ const tidy=t=>t.replace(/…+|[.]{2,}|[()（）]/g,' ').replace(/\s+/g,' ').trim()
+ const bank=words.map(([en,ja],i)=>[tidy(en),ja,alts(i).map(tidy)])
+ try{
+ exit=frame.contentWindow.beginTest({bank,storeKey:'paperQuiz.v1:'+id,leave,muted:!enabled,toggle:on=>{if(enabled!==on)speaker.click()}})
+ }catch{failed();return}
+ const paper=frame.contentDocument.querySelector('main')
+ frame.style.visibility='visible'
+ if(reduced())return
+ sound('turn')
+ paper.animate([{transform:'translateY(-110%) rotate(-2deg)'},{offset:.84,transform:'translateY(5px) rotate(.2deg)'},{transform:'none'}],{duration:540,easing:'cubic-bezier(.2,.72,.3,1)',fill:'backwards'})
+ }
+ const page=main.cloneNode(true),rect=main.getBoundingClientRect()
+ page.inert=true
+ Object.assign(page.style,{position:'absolute',margin:0,width:rect.width+'px',left:rect.left+'px',top:rect.top+'px'})
+ frame.src='quiz.html?v=21'
+ room.append(page);document.body.append(room);room.showModal()
+ document.documentElement.style.overflow='hidden'
+ function deal(){page.remove();if(!closing)room.append(frame)}
+ if(reduced())deal()
+ else{
+ sound('turn')
+ page.animate([{transform:'none'},{transform:'translateY('+(innerHeight-rect.top+100)+'px) rotate(3deg)'}],{duration:440,easing:'ease-in',fill:'forwards'}).finished.then(()=>setTimeout(deal,120))
+ }
+}
+
 main.before(bar)
 dlg.querySelector('nav').hidden=true
 $('#tabs').hidden=true
 function toolbar(){
+ quiz.hidden=!dlg.hidden
  const matching=!dlg.hidden&&table&&activity===2
  $('#switch').hidden=!dlg.hidden&&table&&activity!==0
  modes.forEach((b,i)=>b.title=dlg.hidden?(i?'日本語を隠す':'英語を隠す'):(i?'日本語を表にする':'英語を表にする'))
