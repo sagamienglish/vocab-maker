@@ -75,6 +75,19 @@ function sound(name,delay=0){
  s.buffer=noise;f.type='bandpass';f.frequency.value=h;f.Q.value=.74;s.connect(f);play(s,d,g,w,f)
  }
  switch(name){
+ case 'mixPaper':{
+ if(delay===0)sound('mixPaper',.21)
+ const d=delay?.29:.23,buf=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*d),ctx.sampleRate)
+ const samples=buf.getChannelData(0)
+ let low=0,mid=0
+ for(let i=0;i<samples.length;i++){
+ const u=i/samples.length,n=Math.random()*2-1
+ low+=.055*(n-low);mid+=.31*(n-mid)
+ samples[i]=Math.sin(Math.PI*u)**1.45*(.32*low+.13*(mid-low)+.012*n)*(.85+.15*Math.sin(37*u))
+ }
+ const src=ctx.createBufferSource();src.buffer=buf;src.connect(bus);src.start(start)
+ break
+ }
  case 'slideSheet':case 'dealSheet':{
  // Soft sliding friction, a brief flutter and a muted edge landing.
  const deal=name==='dealSheet'
@@ -592,7 +605,8 @@ const breaks={
  newscaster:'news-cast-er',participate:'par-tic-i-pate',popularity:'pop-u-lar-i-ty',International:'In-ter-na-tion-al',Olympic:'O-lym-pic',Committee:'Com-mit-tee',scholarship:'schol-ar-ship',commentator:'com-men-ta-tor',response:'re-sponse',concentration:'con-cen-tra-tion',athlete:'ath-lete',acknowledge:'ac-knowl-edge',regardless:'re-gard-less',teamwork:'team-work',rocket:'rock-et',powered:'pow-ered',compete:'com-pete',screen:'screen',obtain:'ob-tain',afraid:'a-fraid',venue:'ven-ue',widely:'wide-ly',sharply:'sharp-ly'
 }
 function syllables(s){if(s==='International Olympic Committee')return 'International<br>Olympic Committee';return s.replace(/[a-zA-Z]+/g,w=>(Object.hasOwn(breaks,w)?breaks[w]:w).replaceAll('-','&shy;'))}
-const japaneseFront=()=>table&&activity===1?false:table&&activity===2?ja:!ja
+let ringJP=prefs.ringJP??true
+const japaneseFront=()=>!table?ringJP:activity===1?false:activity===2?ja:!ja
 function speakFace(o){
  if(o.back===japaneseFront())pronounce(o.id)
  else stopVoice()
@@ -642,9 +656,30 @@ function gesture(el,start,move,end){
 }
 let shuffled=false,grid=false,zoom=1,panX=0,panY=0
 let removed=[],notice=''
+let mixMotion=[]
+function mixSheet(){
+ mixMotion.forEach(a=>a.cancel())
+ mixMotion=[]
+ sound('mixPaper')
+ if(reduced())return arrange(true)
+ const rows=layouts.flatMap(l=>l.rows)
+ const before=rows.map(r=>r.getBoundingClientRect())
+ arrange(true)
+ const after=rows.map(r=>r.getBoundingClientRect())
+ rows.forEach((row,i)=>{
+ const a=before[i],b=after[i]
+ if(!b.height||Math.min(a.top,b.top)>innerHeight+80||Math.max(a.bottom,b.bottom)<-80)return
+ const x=a.left-b.left,y=a.top-b.top
+ mixMotion.push(row.animate([
+ {transform:'translate('+x+'px,'+y+'px)',opacity:1},
+ {transform:'translate('+(x*.55+(i%layouts[0].rows.length%2?16:-16))+'px,'+y*.55+'px) scale(.94)',opacity:.18,offset:.43},
+ {transform:'translate(0,0)',opacity:1}
+ ],{duration:490,easing:'cubic-bezier(.42,0,.22,1)'}))
+ })
+}
 $('#mix').onclick=()=>{
+ if(dlg.hidden)return mixSheet()
  sound('shuffle')
- if(dlg.hidden)return arrange(true)
  if(!table&&!drag){ringOrder=randomize(deck.slice());idx=0;render()}
 }
 let ringOrder
@@ -787,7 +822,7 @@ function ringView(){
 
  idx=limit(idx,0,cards.length)
  const width=Math.min(W*.455,H*1.16,600),height=width*.6
- const tag=document.createElement('div');tag.id='countTag';tag.textContent=idx+' / '+cards.length+' 枚めくりました';board.append(tag)
+ const tag=document.createElement('div');tag.id='countTag';tag.textContent=idx+' / '+cards.length+' 枚';board.append(tag)
  const radius=width*.06+4
  function metalLayer(level){
  const cv=document.createElement('canvas')
@@ -938,7 +973,7 @@ function ringView(){
  if(removed.length)control('取り消す',()=>{if(!locked)undo()})
  if(r)control('めくる ›',()=>startTurn(r)?.finish(true),true)
  else control('先頭へ',()=>{idx=0;render()},true)
- hint.textContent=(notice?notice+'　':'')+'中央へめくる ／ 外側へ斜めに引いても外せます。切り離すと習得度が1段階上がります。'
+ hint.textContent=(notice?notice+'　':'')+'中央へめくる ／ 外へ引いて外す'
  if(removed.length)control('全て戻す',()=>{sound('metal');removed=[];idx=0;notice='';render()})
 }
 function place(o){
@@ -1537,7 +1572,7 @@ quiz.onclick=()=>{
  const page=main.cloneNode(true),rect=main.getBoundingClientRect()
  page.inert=true
  Object.assign(page.style,{position:'absolute',margin:0,width:rect.width+'px',left:rect.left+'px',top:rect.top+'px'})
- frame.src='quiz.html?v=22'
+ frame.src='quiz.html?v=23'
  room.append(page);document.body.append(room);room.showModal()
  root.classList.add('testing')
  vv?.addEventListener('resize',resize)
@@ -1556,6 +1591,7 @@ main.before(bar)
 dlg.querySelector('nav').hidden=true
 $('#tabs').hidden=true
 function toolbar(){
+ modes.forEach((btn,k)=>pressed(btn,k===Number(!dlg.hidden&&!table?ringJP:!ja)))
  quiz.hidden=!dlg.hidden
  const matching=!dlg.hidden&&table&&activity===2
  $('#switch').hidden=!dlg.hidden&&table&&activity!==0
@@ -1575,7 +1611,7 @@ new ResizeObserver(()=>document.documentElement.style.setProperty('--barH',bar.o
 const bucket=()=>only?'review12':'all12'
 function persist(){
  if(dlg.hidden&&!only&&!writing&&main.clientWidth&&main.clientHeight&&!film.hidden)sheetPosition={x:x/main.clientWidth,y:y/main.clientHeight,w:w/main.clientWidth,h:h/main.clientHeight,jp:main.classList.contains('jp')}
- write('view12',{sheet:sheetPosition,only,activity,ja,mixed:main.classList.contains('mixed'),order:Array.from(paper.querySelectorAll('.row')).map(row=>+row.querySelector('input[data-id]').dataset.id)})
+ write('view12',{sheet:sheetPosition,only,activity,ja,ringJP,mixed:main.classList.contains('mixed'),order:Array.from(paper.querySelectorAll('.row')).map(row=>+row.querySelector('input[data-id]').dataset.id)})
  
  write(bucket(),{posSort:true,four:true,ringOrder,idx,removed,grid,laid,pool,z,zoom,panX,panY,cw,ch,shuffled,deskReady,sorting,pairs})
 }
@@ -1686,6 +1722,7 @@ notify=(id,v)=>{
 }
 modes.forEach((b,i)=>b.onclick=()=>{
  if(writing)finishWriting()
+ if(!dlg.hidden&&!table){stopVoice();ringJP=!!i;render();toolbar();persist();return}
  stopVoice();setErase(false);ja=!i;reply.hidden=true
  main.classList.toggle('jp',!!i)
  modes.forEach((btn,k)=>pressed(btn,k===i))
