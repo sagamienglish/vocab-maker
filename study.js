@@ -1458,11 +1458,11 @@ help.onclick=()=>{
  guideDialog.innerHTML='<form method="dialog"><h2 id="guideTitle">'+titles[page]+'の使い方</h2><button aria-label="閉じる">×</button></form><section><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語が表です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p></section>'
  const movie=document.createElement('video')
  movie.controls=true;movie.playsInline=true;movie.preload='none'
- movie.src='Sagami_Vocab_CM_60s.mp4'
- movie.setAttribute('aria-label','単語帳の使い方 60秒')
+ movie.src='Sagami_Vocab_90s_Handwriting.mp4'
+ movie.setAttribute('aria-label','単語帳の使い方 90秒')
  movie.style.cssText='display:block;width:100%;aspect-ratio:16/9;background:#102f35;border-radius:12px'
  const watch=document.createElement('button')
- watch.textContent='▶ 紹介動画を見る（60秒）'
+ watch.textContent='▶ 紹介動画を見る（90秒）'
  watch.style.cssText='width:100%;border:none;border-radius:12px;margin-top:12px;font-size:16px;background:#115566;color:white;height:46px;float:none'
  watch.onclick=()=>{watch.replaceWith(movie);movie.play().catch(()=>{});body.scrollTop=body.scrollHeight}
  const body=guideDialog.querySelector('section')
