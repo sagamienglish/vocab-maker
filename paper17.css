@@ -10,20 +10,19 @@
 .paper:not(#copy) .row{--slope:-1deg;--dash:7px}
 .paper:not(#copy) .row:nth-child(3n){--slope:1.3deg;--dash:11px}
 .paper:not(#copy) .row:nth-child(3n+1){--slope:-.5deg;--dash:5px}
-.paper:not(#copy) .row:not([data-level="0"]) b em,.paper:not(#copy) .row:not([data-level="0"]) label:before{
+.paper:not(#copy) .row:not([data-level="0"]) b em{
  background-image:repeating-linear-gradient(var(--slope),transparent 0 2px,#fff3 3px,transparent var(--dash)),linear-gradient(97deg,transparent 1%,var(--dye) 2%,var(--dye) 97%,transparent 98%);
  background-position:left 92%;background-size:100% 45%;background-repeat:no-repeat
 }
 .paper .row label{position:relative}
-.paper:not(#copy) .row label:before{content:"";position:absolute;width:76%;height:22px;pointer-events:none}
 main .paper:not(#copy) .row[data-level]:not([data-level="0"]) label input{position:relative;background:transparent;border-color:transparent}
-.marking b em,.marking label:before{animation:traceInk .32s ease-out}
+.marking b em{animation:traceInk .32s ease-out}
 @keyframes traceInk{from{background-size:0 45%}to{background-size:100% 45%}}
 #desk .tile.lift:not(.ringTile){scale:1.045;rotate:1deg;box-shadow:3px 14px 19px #50270461}
 #desk .tile:not(.ringTile){transition:scale .14s,rotate .14s,box-shadow .16s}
 #desk .sortDesk .tray strong{background:linear-gradient(100deg,#fff4,transparent 45%,#fff3),var(--tape);color:#3a372c;clip-path:polygon(0 1%,100% 0,98% 20%,100% 44%,98% 65%,100% 95%,0 100%,2% 66%,0 40%,2% 20%);padding:5px 10px;font-family:'Hiragino Maru Gothic ProN',sans-serif}
 #desk .sortDesk .tray:nth-child(even) strong{transform:rotate(2deg)}
-#desk button.scraps{position:absolute;z-index:8;height:auto;width:min(15.5%,23dvh,145px);aspect-ratio:5/3;padding:0;background:transparent;box-shadow:none;container-type:inline-size}
+#desk .scraps{position:absolute;z-index:8;height:auto;width:min(15.5%,23dvh,145px);aspect-ratio:5/3;padding:0;background:transparent;box-shadow:none;container-type:inline-size}
 #desk .scraps span{position:absolute;inset:0;display:grid;place-items:center;padding:4% 8%;background:linear-gradient(90deg,#ecdfca,#fffdf6 15%,white);color:#153940;font:600 10cqw/1.12 Georgia,serif;overflow-wrap:anywhere;overflow:hidden;box-shadow:1px 2px 4px #52350c55;border:1px solid #62452633;border-top:3px solid var(--enBand);border-radius:4px}
 #desk .scraps span:before{content:"";position:absolute;top:44%;left:0;width:10%;height:11%;background:#98765a;clip-path:polygon(0 34%,33% 51%,57% 36%,68% 5%,100% 14%,98% 89%,65% 96%,55% 61%,28% 73%,0 58%)}
 #desk:has(.ringTile) #countTag{left:50%;transform:translateX(-50%);white-space:nowrap}
@@ -35,3 +34,13 @@ main .paper:not(#copy) .row[data-level]:not([data-level="0"]) label input{positi
 #desk .scraps span{font-size:clamp(8px,9cqw,15px)}
 #desk .scraps span.long{font-size:clamp(7px,7cqw,12px)}
 #desk .sortDesk .tray:nth-child(3) strong{font-size:clamp(10px,1.4vw,16px)}
+#desk .scraps{touch-action:none;cursor:pointer}
+#desk .scraps.open{z-index:100}
+#desk .scraps span{touch-action:none;transition:translate .27s ease-out,transform .2s;user-select:none}
+#desk .scraps:not(.open) span[aria-hidden=true]{pointer-events:none}
+#desk .scraps.open span{translate:var(--fan) 0;cursor:grab;box-shadow:1px 5px 10px #42260655;outline:1px solid #fff9}
+#desk .scraps.open span.moving{transition:none;z-index:9!important;scale:1.08;box-shadow:4px 14px 22px #42260666}
+#desk #layoutMenu{width:max-content;max-width:calc(100vw - 32px)}
+#desk #layoutMenu button{white-space:nowrap}
+.paperExit{position:fixed;inset:var(--barH) 0 0;pointer-events:none;overflow:hidden;z-index:100004;background:white;box-shadow:0 0 25px #3824114d;transform-origin:top right}
+@media(prefers-reduced-motion:reduce){#desk .scraps span{transition:none}}
