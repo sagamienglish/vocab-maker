@@ -24,7 +24,7 @@ function splitTitle(title){
 const names=new Map(),dates=new Map()
 const japanTime=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 function showOwner(el){
- el.textContent=el.dataset.owner===user.uid?'自分':names.get(el.dataset.owner)||'氏名未登録'
+ el.textContent=el.dataset.owner===user.uid?'自分':names.get(el.dataset.owner)||($('admin').hidden?'他の教員':'氏名未登録')
 }
 // Web snapshots omit createTime. Request only the document metadata and owner ID.
 async function showDate(el,id){
@@ -55,10 +55,18 @@ function manage(s){
 function openList(admin){
  allowed=true;$('list').hidden=false;$('apply').hidden=true
  stopList?.()
- stopList=onSnapshot(admin?decks:query(decks,where('ownerId','==',user.uid)),{includeMetadataChanges:true},s=>{
+ const own=new Map(),shared=new Map(),listeners=[]
+ let active=true
+ const filter=$('gradeFilter')
+ filter.value='all'
+ $('shareStatus').textContent=''
+ function renderList(){
+ if(!active)return
+ const all=new Map([...shared,...own])
+ const rows=[...all.values()].filter(row=>filter.value==='all'||splitTitle(row.data().title).grade===filter.value)
  $('items').replaceChildren()
- if(!s.size)$('items').textContent='「新規作成」から最初の教材を作りましょう。'
- for(const row of s.docs.sort((a,b)=>(b.data().updatedAt?.seconds||0)-(a.data().updatedAt?.seconds||0))){
+ if(!rows.length)$('items').textContent=all.size?'この学年の教材はありません。':'「新規作成」から最初の教材を作りましょう。'
+ for(const row of rows.sort((a,b)=>(b.data().updatedAt?.seconds||0)-(a.data().updatedAt?.seconds||0))){
  const d=row.data(),info=splitTitle(d.title),owner=document.createElement('span')
  owner.dataset.owner=d.ownerId;showOwner(owner)
  const a=card($('items'),info.title,owner),box=a.firstChild
@@ -70,10 +78,34 @@ function openList(admin){
  if(row.metadata.hasPendingWrites)stamp.textContent='保存中…'
  else showDate(stamp,row.id)
  if(d.published)action(a,'リンク・QR',()=>share(row.id))
- action(a,'編集',()=>edit(row));action(a,'複製',()=>edit(row,true))
+ const manager=admin||d.ownerId===user.uid
+ if(manager)action(a,'編集',()=>edit(row))
+ else action(a,'閲覧',()=>window.open('study.html?id='+encodeURIComponent(row.id),'_blank','noopener'))
+ action(a,'複製',()=>edit(row,true))
+ if(!manager)continue
  action(a,'削除',()=>{if(confirm('「'+d.title+'」を削除しますか？ 元に戻せません。'))return deleteDoc(row.ref)})
  }
- },fail)
+ }
+ filter.onchange=renderList
+ function listen(source,target){
+ listeners.push(onSnapshot(source,{includeMetadataChanges:true},s=>{
+ if(!active||s.metadata.fromCache)return
+ target.clear()
+ for(const row of s.docs){
+ const d=row.data()
+ if(target===shared?d.published===true&&d.ownerId!==user.uid:admin||d.ownerId===user.uid)target.set(row.id,row)
+ }
+ renderList()
+ },e=>{
+ if(!active)return
+ target.clear();renderList()
+ if(target===shared)$('shareStatus').textContent='他の教員の公開教材を取得できません。管理者に共有設定をご確認ください。'
+ else fail(e)
+ }))
+ }
+ stopList=()=>{active=false;filter.onchange=null;listeners.forEach(unsubscribe=>unsubscribe())}
+ listen(admin?decks:query(decks,where('ownerId','==',user.uid)),own)
+ if(!admin)listen(query(decks,where('published','==',true)),shared)
 }
 let generation=0
 onAuthStateChanged(auth,async u=>{

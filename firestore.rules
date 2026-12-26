@@ -50,7 +50,7 @@ service cloud.firestore {
      && (d.get('palette',null) == null || (d.palette is list && d.palette.size() <= 4));
    }
    allow get: if resource.data.published == true || manager();
-   allow list: if manager();
+   allow list: if manager() || (approved() && resource.data.published == true);
    allow create: if (admin() || approved()) && request.resource.data.ownerId == request.auth.uid && valid();
    allow update: if manager() && request.resource.data.ownerId == resource.data.ownerId && valid();
    allow delete: if manager();
