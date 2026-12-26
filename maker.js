@@ -1,3 +1,4 @@
+import {groups,classify} from './parts.js?v=17'
 const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 import {app,db,doc} from './cloud.js'
 import {getDocsFromServer,limit,getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut,collection,setDoc,addDoc,updateDoc,deleteDoc,query,where,onSnapshot,serverTimestamp,qr} from './lib.min.js'
@@ -105,16 +106,39 @@ function parse(){
  r[0]=r[0].replace(/^part\s*/i,'')||'1';r[2]=r[2]||'-';r[3]=jaDots(r[3]);return r
  })
 }
+const choices=new Map()
+const rowKey=r=>JSON.stringify(r.slice(0,4))
+function updateGroups(){
+ const list=$('partList')
+ list.replaceChildren()
+ if(!$('partBox').open)return
+ let rows
+ try{rows=parse()}catch(e){list.textContent=e.message;return}
+ for(const r of rows){
+ const line=document.createElement('label'),select=document.createElement('select')
+ line.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #dde7e5'
+ line.textContent=r[1]+'　'+r[2]+'　'+r[3]
+ select.add(new Option('自動（'+groups[classify(r)]+'）',''))
+ for(const g of groups)select.add(new Option(g,g))
+ const k=rowKey(r)
+ select.value=choices.get(k)||''
+ select.onchange=()=>{if(select.value)choices.set(k,select.value);else choices.delete(k);updateGroups()}
+ line.append(select);list.append(line)
+ }
+}
+$('partBox').ontoggle=updateGroups
 function read(){
  const title=$('title').value.trim()
  if(!title)throw Error('教材タイトルを入力してください。')
- return {title,palette:JSON.parse($('rows').dataset.palette||'null'),rows:parse().map(v=>JSON.stringify(v))}
+ return {title,palette:JSON.parse($('rows').dataset.palette||'null'),rows:parse().map(v=>JSON.stringify(choices.has(rowKey(v))?[...v,choices.get(rowKey(v))]:v))}
 }
-function count(){try{$('count').textContent=parse().length+' 語'}catch(e){$('count').textContent=e.message}}
+function count(){updateGroups();try{$('count').textContent=parse().length+' 語'}catch(e){$('count').textContent=e.message}}
 $('rows').oninput=count
 function fill(d){
+ choices.clear()
+ for(const v of d.rows){const r=Array.isArray(v)?v:JSON.parse(v);if(groups.includes(r[5]))choices.set(rowKey(r),r[5])}
  $('rows').dataset.palette=JSON.stringify(d.palette||null)
- $('title').value=d.title;$('rows').value=d.rows.map(v=>(Array.isArray(v)?v:JSON.parse(v)).map((t,i)=>i===3?jaDots(t):t).join('\t')).join('\n');count()
+ $('title').value=d.title;$('rows').value=d.rows.map(v=>(Array.isArray(v)?v:JSON.parse(v)).slice(0,5).map((t,i)=>i===3?jaDots(t):t).join('\t')).join('\n');count()
 }
 function edit(row,duplicate=false){
  current=duplicate?null:row

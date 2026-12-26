@@ -1,3 +1,4 @@
+import {groups,classify} from './parts.js?v=17'
 const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 async function run(){
 const speaker=document.createElement('button')
@@ -103,7 +104,7 @@ if(id==='demo')deck=await (await fetch('sample.json')).json()
 else if(id==='preview')deck=JSON.parse(sessionStorage.preview)
 else {const {db,getDoc,doc}=await import('./cloud.js');deck=(await getDoc(doc(db,'decks',id))).data();if(!deck?.published)throw Error()}
 const rowsData=deck.rows.map(v=>Array.isArray(v)?v:JSON.parse(v))
-if(!rowsData.length||rowsData.length>200||rowsData.some(r=>r.length!==5||!r.every(x=>typeof x==='string'&&x.length<=200)))throw Error()
+if(!rowsData.length||rowsData.length>200||rowsData.some(r=>![5,6].includes(r.length)||!r.every(x=>typeof x==='string'&&x.length<=200)))throw Error()
 document.title=deck.title
 document.querySelector('h1').firstChild.textContent=deck.title+' '
 let enBand='#ff96c8',jpBand='#105366'
@@ -168,7 +169,12 @@ function setLevel(id,v){
  if(v===2)near.add(id);else near.delete(id)
  if(v===3){if(!known.includes(id))known.push(id)}
  else known=known.filter(i=>i!==id)
+ const raised=v>prior
  paint(id);write('known',known);write('near',[...near]);write('learning',[...learning]);score();notify(id,v)
+ if(raised&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+ const row=checks[0][id].closest('.row')
+ row.classList.remove('marking');void row.offsetWidth;row.classList.add('marking')
+ }
  if(v>prior)sound(known.length===words.length?'all':'up'+v,.18)
 }
 function score(){$('#score').textContent=known.length+' / '+words.length;document.documentElement.style.setProperty('--progress',known.length/words.length*100+'%')}
@@ -447,6 +453,8 @@ function markWord(id){
  u.className=css.join(' ');u.textContent=raw[i];b.append(u)
  }
  if(normal)b.append(normal)
+ const ink=document.createElement('em')
+ ink.append(...b.childNodes);b.append(ink)
  }
 }
 function rememberMistake(id,value,ok){
@@ -566,8 +574,9 @@ const breaks={
  newscaster:'news-cast-er',participate:'par-tic-i-pate',popularity:'pop-u-lar-i-ty',International:'In-ter-na-tion-al',Olympic:'O-lym-pic',Committee:'Com-mit-tee',scholarship:'schol-ar-ship',commentator:'com-men-ta-tor',response:'re-sponse',concentration:'con-cen-tra-tion',athlete:'ath-lete',acknowledge:'ac-knowl-edge',regardless:'re-gard-less',teamwork:'team-work',rocket:'rock-et',powered:'pow-ered',compete:'com-pete',screen:'screen',obtain:'ob-tain',afraid:'a-fraid',venue:'ven-ue',widely:'wide-ly',sharply:'sharp-ly'
 }
 function syllables(s){if(s==='International Olympic Committee')return 'International<br>Olympic Committee';return s.replace(/[a-zA-Z]+/g,w=>(Object.hasOwn(breaks,w)?breaks[w]:w).replaceAll('-','&shy;'))}
+const japaneseFront=()=>table&&activity===1?false:table&&activity===2?ja:!ja
 function speakFace(o){
- if(o.back===ja)pronounce(o.id)
+ if(o.back===japaneseFront())pronounce(o.id)
  else stopVoice()
 }
 function card(id,ring=false){
@@ -575,9 +584,9 @@ function card(id,ring=false){
  el.className='tile'+(ring?' ringTile':'')
  el.tabIndex=0
  const face=(back)=>{
- const jp=back!==ja, word=words[id][Number(jp)]
+ const jp=back!==japaneseFront(), word=words[id][Number(jp)]
  let fs=jp?(word.length>6?8.2:12):(word.length>19?7.2:word.length>12?9:12)
- return '<div class="face3 '+(back?'reverse':'')+'"><small> VOCAB　/　'+String(id+1).padStart(2,'0')+'　'+(jp?'JP':'EN')+'</small><strong lang="'+(jp?'ja':'en')+'" style="--fs:'+fs+'cqw">'+(jp?esc(word):syllables(esc(word)))+'</strong>'+(ring?'<i class="hole"></i>':'<button class="tick" aria-label="覚えた" data-check="'+id+'"></button>')+'</div>'
+ return '<div class="face3 '+(back?'reverse':'')+'"><strong lang="'+(jp?'ja':'en')+'" style="--fs:'+fs+'cqw">'+(jp?esc(word):syllables(esc(word)))+'</strong>' +(ring?'<i class="hole"></i>':'' )+'</div>'
  }
  el.innerHTML=(ring?'<div class="bundle"></div>':'')+'<div class="sheet3">'+face(false)+face(true)+'</div>'
  el.querySelectorAll('.tick').forEach(b=>b.onclick=()=>toggleCard(id))
@@ -621,6 +630,87 @@ $('#mix').onclick=()=>{
  if(!table&&!drag){ringOrder=randomize(deck.slice());idx=0;render()}
 }
 let ringOrder
+const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
+function shiftDesk(update,dir,zoom=false){
+ if(reduced()||drag){update();return}
+ dlg.querySelectorAll('.oldDesk').forEach(e=>e.remove())
+ const old=board.cloneNode(true)
+ old.removeAttribute('id')
+ old.classList.add('oldDesk')
+ old.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'))
+ old.querySelectorAll('canvas').forEach((e,i)=>e.getContext('2d').drawImage(board.querySelectorAll('canvas')[i],0,0))
+ const style=getComputedStyle(board)
+ Object.assign(old.style,{position:'absolute',overflow:'hidden',top:board.offsetTop+'px',left:'0',width:'100%',height:board.offsetHeight+'px',background:style.background,perspective:style.perspective,pointerEvents:'none',zIndex:20})
+ old.inert=true
+ update()
+ dlg.append(old)
+ const timing={duration:zoom?690:570,easing:'cubic-bezier(.4,0,.17,1)'}
+ const travel=dir*board.offsetHeight
+ const out=zoom?[{opacity:1},{transform:'scale('+(dir>0?.29:2.4)+')',opacity:0}]:[{}, {transform:'translateY('+(-travel)+'px)'}]
+ const into=zoom?[{transform:'scale('+(dir>0?2.4:.29)+')',opacity:0},{opacity:1}]:[{transform:'translateY('+travel+'px)'},{transform:'none'}]
+ const anim=old.animate(out,timing)
+ anim.onfinish=anim.oncancel=()=>old.remove()
+ board.animate(into,timing)
+}
+function shuffleTable(){
+ const rect=board.getBoundingClientRect()
+ const origins=new Map(laid.map(o=>[o.id,o.el.getBoundingClientRect()]))
+ const pile=board.querySelector('.pile')?.getBoundingClientRect()
+ shuffled=true;layoutAll();sound('shuffle')
+ if(reduced())return
+ for(const [i,o] of laid.entries()){
+ const el=o.el,b=el.getBoundingClientRect(),a=origins.get(o.id)||pile||b
+ const x=b.left+b.width/2,y=b.top+b.height/2
+ const tr=(dx,dy,s,r)=>'translate('+dx+'px,'+dy+'px) scale('+s+') rotate('+r+'deg)'
+ const mid=(dx,dy,angle)=>tr(rect.left+W/2-x+dx,rect.top+H/2-y+dy,Math.min(.34*W,224)/cw,angle)
+ const side=i%2?1:-1
+ el.animate([{transform:tr(a.left+a.width/2-x,a.top+a.height/2-y,a.width/cw,0)},
+ {offset:.32,transform:mid(0,-i*.035,tilt()*.25)},
+ {offset:.49,transform:mid(side*Math.min(104,W*.19),side*12,side*9)},
+ {offset:.67,transform:mid(0,0,tilt()*.32)},
+ {transform:el.style.transform}],{duration:1090,delay:Math.random()*125,fill:'backwards',easing:'ease-in-out'})
+ }
+}
+function corners(){
+ for(let k=0;k<4;k++){
+ const items=removed.filter((v,i)=>(v.corner??i%4)===k)
+ if(!items.length)continue
+ const pile=document.createElement('button')
+ pile.className='scraps'
+ pile.style[k%2?'right':'left']='2%'
+ pile.style[k>1?'bottom':'top']='2%'
+ pile.setAttribute('aria-label','切り離したカード '+items.length+'枚')
+ for(const [i,v] of items.slice(-6).entries()){
+ const e=document.createElement('span')
+ e.textContent=words[v.id][v.face??0]
+ e.lang=v.face?'ja':'en';e.classList.toggle('rightHole',k%2===0);e.classList.toggle('long',e.textContent.length>15)
+ e.style.transform='translateY('+(-i)+'px) rotate('+((v.id*7)%17-8)+'deg)'
+ pile.append(e)
+ }
+ pile.onclick=()=>{
+ const dialog=document.createElement('dialog'),close=document.createElement('button'),list=document.createElement('div')
+ dialog.className='spreadDialog'
+ close.textContent='閉じる';close.onclick=()=>dialog.close()
+ dialog.append(close,list)
+ for(const v of items){
+ const b=document.createElement('button')
+ b.textContent=words[v.id][v.face??0];b.lang=v.face?'ja':'en'
+ b.onclick=()=>{
+ removed.splice(removed.indexOf(v),1)
+ if(only&&level(v.id)===3){persist();only=false;loadSession();removed=removed.filter(x=>x.id!==v.id);toolbar()}
+ if(only)reconcile()
+ const available=ringOrder?[...ringOrder.filter(id=>deck.includes(id)),...deck.filter(id=>!ringOrder.includes(id))]:deck
+ idx=Math.max(0,available.filter(id=>!removed.some(x=>x.id===id)).indexOf(v.id))
+ sound('metal');dialog.close();render()
+ }
+ list.append(b)
+ }
+ document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal()
+ }
+ board.append(pile)
+ }
+}
+
 function ringView(){
  const orderedDeck=ringOrder?[...ringOrder.filter(id=>deck.includes(id)),...deck.filter(id=>!ringOrder.includes(id))]:deck
  const cards=orderedDeck.filter(id=>!removed.some(o=>o.id===id))
@@ -630,8 +720,9 @@ function ringView(){
  sound('metal');setLevel(item.id,item.beforeLevel??0)
  idx=item.before;notice='';render()
  }
+ corners()
  if(!cards.length){
- board.innerHTML='<div class="empty">すべてのカードを外しました。</div>'
+ board.insertAdjacentHTML("afterbegin",'<div class="empty">すべてのカードを外しました。</div>')
  hint.textContent=notice
  control('取り消す',undo);control('もう一周',()=>{sound('metal');removed=[];idx=0;notice='';activate()},true);return
  }
@@ -685,10 +776,6 @@ function ringView(){
 
  const page=el.querySelector('.sheet3')
  const base=el.querySelector('.bundle')
- for(const f of page.children){
- const tag=f.querySelector('small'),v=level(cards[n])
- tag.dataset.level=v;tag.append('　'+symbols4[v])
- }
  const depth=Math.min(15,(left?n:cards.length-n-1)*.6)
  base.style.transform='translateY('+depth+'px)'
  Object.assign(el.style,{width:width+'px',height:height+'px',left:'50%',top:'48%',transform:'translateY(-50%)',pointerEvents:'none',perspective:'none',transformStyle:'preserve-3d'})
@@ -719,7 +806,7 @@ function ringView(){
  function finish(toLeft){
  if(toLeft!==left){
  sound('turn')
- if(toLeft===ja)pronounce(cards[n])
+ if(toLeft===japaneseFront())pronounce(cards[n])
  else stopVoice()
  }
  const ms=Math.max(100,Math.round(400*Math.abs(p-Number(toLeft))))
@@ -753,16 +840,20 @@ function ringView(){
  sound('tear')
  const id=cards[n],beforeLevel=level(id)
  setLevel(id,beforeLevel+1)
- removed.push({id,beforeLevel,before:idx})
+ const bottom=Math.abs(slope)<.1?Math.random()<.5:slope>0
+ const corner=(bottom?2:0)+(left?0:1)
+ removed.push({id,beforeLevel,before:idx,corner,face:Number(left!==japaneseFront())})
  if(left)idx--
- persist();notice=words[id][0]+'　'+states[level(id)]
+ persist();notice='カードを外しました'
  tag.textContent=notice
  sync()
  side.classList.add('torn')
- page.style.transition='transform .3s cubic-bezier(.25,.05,.5,1), opacity .3s'
- page.style.transform='translate('+sign*W*.64+'px,'+slope*H*.52+'px) rotateZ('+sign*(slope*26+9)+'deg) rotateY('+(-180*Number(left))+'deg)'
- page.style.opacity='0'
- setTimeout(()=>{if(el.isConnected&&!dlg.hidden)render()},310)
+ const size=Math.min(W*.155,innerHeight*.23,145)
+ const dx=sign*(W*.48-size*.5-width*.5)
+ const dy=bottom?H*.50-size*.3:-H*.46+size*.3
+ page.style.transition='transform .39s ease-in-out'
+ page.style.transform='translate('+dx+'px,'+dy+'px) rotateZ('+((id*7)%17-8)+'deg) scale('+size/width+') rotateY('+(-180*Number(left))+'deg)'
+ setTimeout(()=>{if(el.isConnected&&!dlg.hidden)render()},395)
  }
  return {pull,detach,threshold,update,finish,release(cancel,tap){finish(cancel?left:tap?!left:p>.5)}}
  }
@@ -911,7 +1002,7 @@ function tableView(){
  actions.append(menu)
  for(const [name,fn] of [
  ['順番どおりに並べる',()=>{sound('spread');shuffled=false;layoutAll()}],
- ['シャッフルして並べる',()=>{sound('spread');shuffled=true;layoutAll()}],
+ ['シャッフルして並べる',shuffleTable],
  ['山札にまとめる',()=>{grid=false;zoom=1;panX=panY=0;pool=deck.slice();laid=[];render()}]
  ])menu.append(control(name,fn))
  const fronts=control('すべて表向き',()=>{laid.forEach(o=>{o.back=false;place(o)});menu.hidden=true})
@@ -925,7 +1016,7 @@ $('#prefs').prepend(picker)
 ;['並べる','仕分け','ペア合わせ'].forEach((name,i)=>{
  const b=document.createElement('button')
  b.textContent=name
- b.onclick=()=>{if(activity===i)return;stopVoice();activity=i;activate()}
+ b.onclick=()=>{if(activity===i)return;if(drag)return;stopVoice();shiftDesk(()=>{activity=i;activate()},Math.sign(i-activity))}
  picker.append(b)
 })
 function randomize(a){
@@ -944,8 +1035,8 @@ function openPile(i,s){
  const cards=document.createElement('div');dialog.append(cards)
  for(const item of list){
  const b=document.createElement('button')
- b.textContent=words[item.id][ja?1:0]
- b.lang=ja?'ja':'en'
+ b.textContent=words[item.id][0]
+ b.lang='en'
  b.style.transform='rotate('+tilt()*.32+'deg)'
  b.onclick=()=>{
  const index=s.history.indexOf(item)
@@ -1016,11 +1107,11 @@ function sortView(){
  s.slots??=s.todo.splice(0,5).map(id=>({id,back:false}))
  // The pile records a decision independently of the four mastery levels.
  const count=()=>s.todo.length+s.slots.filter(Boolean).length
- const bins=[],labels=['まだ覚えていない','覚えた']
+ const bins=[],labels=groups
  let selected=null
  function refresh(i){
  const prev=bins[i]
- const b=bins[i]=tray(labels[i],s.history.filter(a=>a.bin===i).map(a=>a.id),W*(i*.5+.015),H*.59,W*.47,H*.38,['#fff','#237658'][i])
+ const b=bins[i]=tray(labels[i],s.history.filter(a=>a.bin===i).map(a=>a.id),W*(i*.25+.009),H*.59,W*.232,H*.38,['#bbddf0','#f7bec6','#fbe599','#deded9'][i])
  b.dataset.bin=i
  if(prev){prev.replaceChildren(...b.children);b.remove();bins[i]=prev;return}
  b.onclick=e=>{if(selected!==null&&!e.target.closest('i'))drop(selected,i);else openPile(i,s)}
@@ -1033,17 +1124,14 @@ function sortView(){
  const last=s.history.pop(),o=s.slots[last.slot]
  if(o)s.todo.unshift(o.id)
  s.slots[last.slot]={id:last.id,back:last.back}
- sound('draw');setLevel(last.id,last.was);render()
+ sound('draw');render()
  })
  undo.hidden=!s.history.length
  if(!count()){
- const retry=s.history.filter(a=>a.bin===0).map(a=>a.id)
  const msg=document.createElement('div')
- msg.className='empty';msg.style.bottom='48%'
- msg.textContent=retry.length?'復習するカード　'+retry.length+' 枚':'全部覚えました！'
- board.append(msg)
- hint.textContent='仕分け結果を習得度に反映しました'
- control(retry.length?'もう一周':'最初から',()=>{sorting=retry.length?{todo:retry,history:[]}:null;activate()},true)
+ msg.className='empty';msg.style.bottom='48%';msg.textContent='仕分け完了！'
+ board.append(msg);hint.textContent='山をタップするとカードを取り出せます。'
+ control('もう一周',()=>{sorting=null;activate()},true)
  return
  }
  function guide(){hint.textContent='残り '+count()+' 枚　カードを山へドラッグ。山のカードをタップして取り出せます。'}
@@ -1054,11 +1142,18 @@ function sortView(){
  const o=s.slots[slot]
  if(!o||drag)return
  const {id,el,back}=o
- s.history.push({id,bin:i,slot,back,was:level(id)})
+ if(classify(rowsData[id])!==i){
+ sound('wrong')
+ const from=getComputedStyle(el).transform
+ el.style.transform=o.home
+ el.animate([{transform:from},{transform:from+' translateX(-7px)'},{transform:from+' translateX(7px)'},{transform:o.home}],{duration:410})
+ return
+ }
+ s.history.push({id,bin:i,slot,back})
  s.slots[slot]=s.todo.length?{id:s.todo.shift(),back:false}:null
  if(selected===slot)selected=null
  undo.hidden=false
- if(i===1)setLevel(id,level(id)+1)
+ 
  el.classList.remove('chosen','practice')
  el.querySelectorAll('.tick').forEach(b=>b.hidden=true)
  el.style.zIndex=++z
@@ -1081,7 +1176,7 @@ function sortView(){
  el.classList.add('practice','compact')
  el.dataset.slot=slot
  const line=Math.floor(slot/cols),n=Math.min(cols,total-line*cols)
- const home='rotate('+[-3,1.6,-1.8,2.4,-2][slot]+'deg)'
+ const home=o.home='rotate('+[-3,1.6,-1.8,2.4,-2][slot]+'deg)'
  Object.assign(el.style,{width:width+'px',height:height+'px',left:(W/2-width/2+(slot%cols-(n-1)/2)*width*1.08)+'px',top:(H*.29-height/2+(line-(lines-1)/2)*height*1.15)+'px',transform:home})
  const sheet=el.querySelector('.sheet3')
  function face(){sheet.style.transform='rotateY('+(o.back?180:0)+'deg)'}
@@ -1107,7 +1202,7 @@ function sortView(){
  el.onkeydown=e=>{if(e.key==='Enter')flip()}
  gesture(el,()=>{el.style.zIndex=++z;el.classList.add('lift')},(d,x,y)=>{
  const r=board.getBoundingClientRect()
- d.bin=d.y+y-r.top>H*.565?limit(Math.floor((d.x+x-r.left)*2/W),0,1):-1
+ d.bin=d.y+y-r.top>H*.565?limit(Math.floor((d.x+x-r.left)*4/W),0,3):-1
  el.style.transform='translate('+x+'px,'+y+'px) rotate(3deg)'
  bins.forEach((b,i)=>b.classList.toggle('over',d.bin===i))
  },(d,cancel)=>{
@@ -1240,6 +1335,7 @@ function matchView(){
 }
 
 function render(){
+ board.classList.toggle('sortDesk',table&&activity===1)
  picker.hidden=!table
  Array.from(picker.children).forEach((b,i)=>pressed(b,i===activity))
  $('#orderChoice').hidden=table&&activity!==0
@@ -1253,7 +1349,7 @@ function render(){
  pressed($('#ringTab'),!table);pressed($('#tableTab'),table);pressed($('#filterBtn'),only)
  pressed($('#jSide'),ja);pressed($('#eSide'),!ja)
  actions.classList.remove('layoutActions')
- if(!deck.length&&!(table&&((activity===1&&sorting?.history.length)||(activity===2&&pairs?.review!=null)))){board.innerHTML=table&&activity===2?'<div class="empty">復習するペアはありません。</div>':'<div class="empty">全'+words.length+'語、覚えました！</div>';hint.textContent='';}
+ if(!deck.length&&!(!table&&removed.length)&&!(table&&((activity===1&&sorting?.history.length)||(activity===2&&pairs?.review!=null)))){board.innerHTML=table&&activity===2?'<div class="empty">復習するペアはありません。</div>':'<div class="empty">全'+words.length+'語、覚えました！</div>';hint.textContent='';}
  else if(table&&activity===1)sortView()
  else if(table&&activity===2)matchView()
  else if(table)tableView()
@@ -1295,12 +1391,12 @@ help.onclick=()=>{
  const titles=['赤シート','リング','並べる','仕分け','ペア合わせ']
  const tips=[
  'ドラッグで移動、右下の角でサイズ変更。左の□で習得度を変更。<br>ENで鉛筆を押して手書きし、「判定」で答え合わせ。下線は消しゴムでなぞって消せます。',
- '中央に向かってめくり、裏で答えを確認します。左右どちらのカードも外側に引くと外れ、習得度が1段階上がります。斜めに引いてもOK。「取り消す」で直前のカードと習得度を戻せます。',
- 'タップで裏返し、ドラッグで移動。右上の印で習得度を変えられます。「配置」で順番・シャッフル・山札を選び、山札をタップして1枚引きます。余白をドラッグして机を移動し、＋／−で倍率を調整します。',
- 'カードを下の山へドラッグ。「覚えた」で習得度が1段階上がり、「まだ覚えていない」では変わりません。山をタップすると1枚戻せます。',
+ '中央に向かってめくり、裏で答えを確認します。左右どちらのカードも外側に引くと外れ、習得度が1段階上がります。四隅の山をタップして、戻すカードを選べます。「取り消す」で直前のカードと習得度を戻せます。',
+ 'タップで裏返し、ドラッグで移動。「配置」で順番・シャッフル・山札を選び、山札をタップして1枚引きます。余白をドラッグして机を移動し、＋／−で倍率を調整します。',
+ '英語を見て、品詞の山へドラッグ。違う場合は元の位置に戻ります。タップで日本語を確認できます。習得度は変わりません。',
  '英語と日本語を重ねるか、順にタップ。空いた場所へドラッグして並べ替えられます。正解は○（◎は維持）。誤答では2組とも未習得に戻り、左に正しい組が並びます。各組をタップすると再挑戦できます。最後は1枚ずつ裏返して復習しましょう。'
  ]
- guideDialog.innerHTML='<form method="dialog"><h2 id="guideTitle">'+titles[page]+'の使い方</h2><button aria-label="閉じる">×</button></form><section><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語を思い出す設定です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p></section>'
+ guideDialog.innerHTML='<form method="dialog"><h2 id="guideTitle">'+titles[page]+'の使い方</h2><button aria-label="閉じる">×</button></form><section><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語が表です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p></section>'
  const movie=document.createElement('video')
  movie.controls=true;movie.playsInline=true;movie.preload='none'
  movie.src='Sagami_Vocab_CM_60s.mp4'
@@ -1311,7 +1407,7 @@ help.onclick=()=>{
  watch.style.cssText='width:100%;border:none;border-radius:12px;margin-top:12px;font-size:16px;background:#115566;color:white;height:46px;float:none'
  watch.onclick=()=>{watch.replaceWith(movie);movie.play().catch(()=>{});body.scrollTop=body.scrollHeight}
  const body=guideDialog.querySelector('section')
- if(page===4){
+ if(page===3||page===4){
  body.querySelector('h3').remove()
  body.querySelector('div').remove()
  body.lastElementChild.remove()
@@ -1322,12 +1418,15 @@ help.onclick=()=>{
  guideDialog.showModal()
 }
 
-bar.append(topbar,$('#switch'),filters,extra,picker,meter)
+bar.append(topbar,$('#switch'),filters,picker,extra,meter)
 main.before(bar)
 dlg.querySelector('nav').hidden=true
 $('#tabs').hidden=true
 function toolbar(){
  const matching=!dlg.hidden&&table&&activity===2
+ $('#switch').hidden=!dlg.hidden&&table&&activity!==0
+ modes.forEach((b,i)=>b.title=dlg.hidden?(i?'日本語を隠す':'英語を隠す'):(i?'日本語を表にする':'英語を表にする'))
+ modes.forEach(b=>b.setAttribute('aria-label',b.title))
  meter.querySelectorAll('output,i').forEach(e=>e.hidden=matching)
  extra.hidden=!dlg.hidden&&table
  $('#original').hidden=!dlg.hidden||!main.classList.contains('mixed')
@@ -1343,10 +1442,12 @@ const bucket=()=>only?'review12':'all12'
 function persist(){
  if(dlg.hidden&&!only&&!writing&&main.clientWidth&&main.clientHeight&&!film.hidden)sheetPosition={x:x/main.clientWidth,y:y/main.clientHeight,w:w/main.clientWidth,h:h/main.clientHeight,jp:main.classList.contains('jp')}
  write('view12',{sheet:sheetPosition,only,activity,ja,mixed:main.classList.contains('mixed'),order:Array.from(paper.querySelectorAll('.row')).map(row=>+row.querySelector('input[data-id]').dataset.id)})
- write(bucket(),{binarySort:true,four:true,ringOrder,idx,removed,grid,laid,pool,z,zoom,panX,panY,cw,ch,shuffled,deskReady,sorting,pairs})
+ 
+ write(bucket(),{posSort:true,four:true,ringOrder,idx,removed,grid,laid,pool,z,zoom,panX,panY,cw,ch,shuffled,deskReady,sorting,pairs})
 }
 function loadSession(){
  const v=read(bucket(),{})
+ if(!v.posSort&&v.sorting)write('previous-'+bucket(),v.sorting)
  ringOrder=v.ringOrder;idx=v.idx||0;removed=v.removed||[]
  if(!v.four){
  for(const o of removed)if(o.beforeLevel)o.beforeLevel++
@@ -1354,8 +1455,8 @@ function loadSession(){
  }
  grid=!!v.grid;laid=v.laid||[];pool=v.pool||[];z=v.z||2;zoom=v.zoom||1
  panX=v.panX||0;panY=v.panY||0;cw=v.cw;ch=v.ch
- shuffled=!!v.shuffled;deskReady=!!v.deskReady;sorting=v.sorting||null;pairs=v.pairs||null
- if(sorting&&!v.binarySort)for(const item of sorting.history)item.bin=Number(item.bin===3)
+ shuffled=!!v.shuffled;deskReady=!!v.deskReady;sorting=v.posSort?v.sorting||null:null;pairs=v.pairs||null
+ if(sorting)for(const item of sorting.history)item.bin=classify(rowsData[item.id])
  deck=words.map((_,i)=>i).filter(i=>!only||level(i)!==3)
  notice=''
 }
@@ -1403,8 +1504,11 @@ function changeMode(i){
  if(writing)finishWriting()
  setErase(false);persist()
  if(!i){closeView();activate();return}
+ const zoomDesk=!dlg.hidden&&table!==(i===2)
  if(dlg.hidden){returnY=scrollY;main.hidden=panel.hidden=true;document.documentElement.classList.add('cardView');dlg.hidden=false}
- table=i===2;pinching=false;drag=null;activate()
+ const switchView=()=>{table=i===2;pinching=false;drag=null;activate()}
+ if(zoomDesk)shiftDesk(switchView,i===2?1:-1,true)
+ else switchView()
 }
 topbar.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>changeMode(i))
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.hidden&&!document.querySelector('dialog[open]'))changeMode(0)})
@@ -1423,7 +1527,7 @@ modes.forEach((b,i)=>b.onclick=()=>{
  if(dlg.hidden&&!film.hidden)reset(true)
  if(!dlg.hidden){
  if(table&&activity===0)laid.forEach(o=>o.back=false)
- if(table&&activity===1)sorting?.slots.forEach(o=>{if(o)o.back=false})
+ 
  if(table&&activity===2&&pairs)pairs.flipped=false
  render()
  }
