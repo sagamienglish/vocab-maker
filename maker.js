@@ -16,7 +16,32 @@ bind($('login'),()=>{let provider=new GoogleAuthProvider();provider.setCustomPar
 bind($('out'),()=>signOut(auth))
 bind($('request'),()=>setDoc(doc(people,user.uid),{email:user.email,name:user.displayName||'',status:'pending',createdAt:serverTimestamp()}))
 const labels={pending:'承認待ち',approved:'承認済み',denied:'却下',revoked:'利用停止'}
+// Store the grade in a reserved title prefix, compatible with existing deck rules.
+function splitTitle(title){
+ const match=/^【([中高][１２３])】 /.exec(title)
+ return {grade:match?.[1]||'',title:title.slice(match?.[0].length||0)}
+}
+const names=new Map(),dates=new Map()
+const japanTime=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+function showOwner(el){
+ el.textContent=el.dataset.owner===user.uid?'自分':names.get(el.dataset.owner)||'氏名未登録'
+}
+// Web snapshots omit createTime. Request only the document metadata and owner ID.
+async function showDate(el,id){
+ const account=user
+ el.textContent='作成日時を取得中…'
+ if(!dates.has(id)){
+ const url='https://firestore.googleapis.com/v1/projects/'+app.options.projectId+'/databases/(default)/documents/decks/'+encodeURIComponent(id)+'?mask.fieldPaths=ownerId'
+ dates.set(id,account.getIdToken().then(token=>fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store'}))
+ .then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>japanTime.format(new Date(d.createTime))))
+ }
+ try{el.textContent='作成 '+await dates.get(id)}
+ catch{if(account===user)dates.delete(id);el.textContent='作成日時を取得できません'}
+}
 function manage(s){
+ names.clear()
+ for(const row of s.docs)names.set(row.id,String(row.data().name||'').trim())
+ $('items').querySelectorAll('[data-owner]').forEach(showOwner)
  $('people').replaceChildren()
  if(!s.size)$('people').textContent='利用者はいません。'
  for(const row of s.docs){
@@ -30,11 +55,20 @@ function manage(s){
 function openList(admin){
  allowed=true;$('list').hidden=false;$('apply').hidden=true
  stopList?.()
- stopList=onSnapshot(admin?decks:query(decks,where('ownerId','==',user.uid)),s=>{
+ stopList=onSnapshot(admin?decks:query(decks,where('ownerId','==',user.uid)),{includeMetadataChanges:true},s=>{
  $('items').replaceChildren()
  if(!s.size)$('items').textContent='「新規作成」から最初の教材を作りましょう。'
  for(const row of s.docs.sort((a,b)=>(b.data().updatedAt?.seconds||0)-(a.data().updatedAt?.seconds||0))){
- const d=row.data(),a=card($('items'),d.title,(d.ownerId===user.uid?'自分':'他の教員')+' ／ '+d.rows.length+'語 ／ '+(d.published?'公開中':'非公開'))
+ const d=row.data(),info=splitTitle(d.title),owner=document.createElement('span')
+ owner.dataset.owner=d.ownerId;showOwner(owner)
+ const a=card($('items'),info.title,owner),box=a.firstChild
+ const badge=document.createElement('span'),stamp=document.createElement('small')
+ badge.className=info.grade?'year':'year unset'
+ badge.textContent=info.grade||'学年未設定'
+ box.firstChild.prepend(badge)
+ box.append(' ／ '+d.rows.length+'語 ／ '+(d.published?'公開中':'非公開'),stamp)
+ if(row.metadata.hasPendingWrites)stamp.textContent='保存中…'
+ else showDate(stamp,row.id)
  if(d.published)action(a,'リンク・QR',()=>share(row.id))
  action(a,'編集',()=>edit(row));action(a,'複製',()=>edit(row,true))
  action(a,'削除',()=>{if(confirm('「'+d.title+'」を削除しますか？ 元に戻せません。'))return deleteDoc(row.ref)})
@@ -44,6 +78,7 @@ function openList(admin){
 let generation=0
 onAuthStateChanged(auth,async u=>{
  const attempt=++generation
+ names.clear();dates.clear()
  stop.forEach(f=>f());stop=[];stopList?.();allowed=false;user=u;current=null
  for(const k of ['apply','list','admin','edit'])$(k).hidden=true
  $('items').replaceChildren();$('people').replaceChildren();$('rows').value='';$('title').value=''
@@ -63,7 +98,7 @@ onAuthStateChanged(auth,async u=>{
  }
  if(attempt!==generation)return
  if(admin){
- $('admin').hidden=false;stop.push(onSnapshot(people,manage,fail));openList(true);return
+ $('admin').hidden=false;stop.push(onSnapshot(people,s=>{if(attempt===generation)manage(s)},fail));openList(true);return
  }
  const ref=doc(people,u.uid),auto=!/^[0-9]+$/.test(u.email.split('@')[0])
  let attempted=false
@@ -130,7 +165,8 @@ $('partBox').ontoggle=updateGroups
 function read(){
  const title=$('title').value.trim()
  if(!title)throw Error('教材タイトルを入力してください。')
- return {title,palette:JSON.parse($('rows').dataset.palette||'null'),rows:parse().map(v=>JSON.stringify(choices.has(rowKey(v))?[...v,choices.get(rowKey(v))]:v))}
+ const grade=$('grade').value
+ return {title:grade?'【'+grade+'】 '+title:title,palette:JSON.parse($('rows').dataset.palette||'null'),rows:parse().map(v=>JSON.stringify(choices.has(rowKey(v))?[...v,choices.get(rowKey(v))]:v))}
 }
 function count(){updateGroups();try{$('count').textContent=parse().length+' 語'}catch(e){$('count').textContent=e.message}}
 $('rows').oninput=count
@@ -138,7 +174,8 @@ function fill(d){
  choices.clear()
  for(const v of d.rows){const r=Array.isArray(v)?v:JSON.parse(v);if(groups.includes(r[5]))choices.set(rowKey(r),r[5])}
  $('rows').dataset.palette=JSON.stringify(d.palette||null)
- $('title').value=d.title;$('rows').value=d.rows.map(v=>(Array.isArray(v)?v:JSON.parse(v)).slice(0,5).map((t,i)=>i===3?jaDots(t):t).join('\t')).join('\n');count()
+ const info=splitTitle(d.title)
+ $('grade').value=info.grade;$('title').value=info.title;$('rows').value=d.rows.map(v=>(Array.isArray(v)?v:JSON.parse(v)).slice(0,5).map((t,i)=>i===3?jaDots(t):t).join('\t')).join('\n');count()
 }
 function edit(row,duplicate=false){
  current=duplicate?null:row
