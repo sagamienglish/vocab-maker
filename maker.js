@@ -1,4 +1,4 @@
-import {groups,classify} from './parts.js?v=17'
+import {groups,classify} from './parts.js?v=18'
 const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 import {app,db,doc} from './cloud.js'
 import {getDocsFromServer,limit,getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut,collection,setDoc,addDoc,updateDoc,deleteDoc,query,where,onSnapshot,serverTimestamp,qr} from './lib.min.js'

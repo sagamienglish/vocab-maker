@@ -2,6 +2,8 @@ export const groups=['名詞','動詞','形容詞・副詞','その他']
 export function classify([,english,part,meaning,,override]){
  if(groups.includes(override))return groups.indexOf(override)
  const pos=part.trim().toLowerCase().replace(/[.()（）［］【】]/g,'')
+ if(/^(?:代名詞?|代|pron(?:oun)?)(?:$|[ /・、,])/.test(pos)||/代名詞$/.test(pos))return 0
+ if(/^none$/i.test(english.trim())&&/^[-ー－—–…\s]*$/.test(pos))return 0
  if(/^(名|noun|n$|n[ /・])/.test(pos))return 0
  if(/^(動|自$|他$|自動|他動|verb|vt|vi|v$|v[ /・])/.test(pos))return 1
  if(/^(形|副|adj|adv|a$)/.test(pos))return 2
