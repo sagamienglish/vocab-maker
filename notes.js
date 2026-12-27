@@ -16,6 +16,7 @@ aside{text-align:center;font-size:13px;padding:12px 6px 0;color:#47666c}#done{ba
 aside:not(:empty){position:fixed;top:var(--barH);background:white;padding:8px;box-shadow:0 2px 6px #0002}
 aside:empty{display:none}
 @media(max-width:520px){#tools button{min-width:0;width:8vw!important;padding:0}#tools svg{max-width:90%}}
+#menu:has(i){background:#e9edef}#menu button[aria-label="#ffffff"] i{box-shadow:inset 0 0 0 1px #b6bfc6}
 </style><button id=move aria-label="移動"><svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3" width="15" height="10" rx="1.7"/><path fill="currentColor" stroke="#48646c" stroke-width="1" d="M13 26 6 19a1.8 1.8 0 0 1 2.3-2.7l2.4 1.6V8a1.9 1.9 0 0 1 3.8 0v5a1.8 1.8 0 0 1 3.5.6v.6a1.8 1.8 0 0 1 3.4.8v.8a1.75 1.75 0 0 1 3.4.8v3.1c0 2.6-1.5 4.6-2.6 6.3Z"/></svg></button><div id=tools></div><button id=done>終了</button><button id=vis>非表示</button><div id=menu></div><aside></aside>`
 const $=q=>root.querySelector(q),ctx=c.getContext('2d'),tools=$('#tools'),menu=$('#menu')
 const storageKey=key+'notes1'
