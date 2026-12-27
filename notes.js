@@ -1,5 +1,10 @@
 export function installNotes({main,paper,copy,host,rows,key,filtered,prepare}){
-const c=document.createElement('canvas')
+const ns='http://www.w3.org/2000/svg'
+const c=document.createElementNS(ns,'svg')
+c.setAttribute('aria-hidden','true')
+c.setAttribute('preserveAspectRatio','none')
+c.setAttribute('fill','none')
+c.setAttribute('stroke-linejoin','round')
 c.id='noteCanvas';copy.before(c)
 const root=host.attachShadow({mode:'open'})
 root.innerHTML=`<style>
@@ -18,7 +23,7 @@ aside:empty{display:none}
 @media(max-width:520px){#tools button{min-width:0;width:8vw!important;padding:0}#tools svg{max-width:90%}}
 #menu:has(i){background:#e9edef}#menu button[aria-label="#ffffff"] i{box-shadow:inset 0 0 0 1px #b6bfc6}
 </style><button id=move aria-label="移動"><svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3" width="15" height="10" rx="1.7"/><path fill="currentColor" stroke="#48646c" stroke-width="1" d="M13 26 6 19a1.8 1.8 0 0 1 2.3-2.7l2.4 1.6V8a1.9 1.9 0 0 1 3.8 0v5a1.8 1.8 0 0 1 3.5.6v.6a1.8 1.8 0 0 1 3.4.8v.8a1.75 1.75 0 0 1 3.4.8v3.1c0 2.6-1.5 4.6-2.6 6.3Z"/></svg></button><div id=tools></div><button id=done>終了</button><button id=vis>非表示</button><div id=menu></div><aside></aside>`
-const $=q=>root.querySelector(q),ctx=c.getContext('2d'),tools=$('#tools'),menu=$('#menu')
+const $=q=>root.querySelector(q),tools=$('#tools'),menu=$('#menu')
 const storageKey=key+'notes1'
 function readNotes(){try{return JSON.parse(localStorage.getItem(storageKey)||'[]')}catch{return []}}
 let warning
@@ -75,16 +80,46 @@ function bar(){
 $('#done').onclick=$('#move').onclick=()=>{if(active!=null)return;if(tool<0){prepare();hidden=false}tool=tool<0?0:-1;bar();resize()}
 $('#vis').onclick=()=>{hidden=!hidden;bar();draw()}
 let current=null,scale
-function resize(){if(active!=null)return;let r=c.getBoundingClientRect();if(!r.width||!r.height)return;mixed=filtered();scale=r.width/1100;let d=Math.min(2,devicePixelRatio,8000/r.height,Math.sqrt(13e6/(r.width*r.height)));c.width=r.width*d;c.height=r.height*d;ctx.setTransform(scale*d,0,0,scale*d,0,0)
+function resize(){if(active!=null)return;let r=c.getBoundingClientRect();if(!r.width||!r.height)return;mixed=filtered();scale=r.width/1100;c.setAttribute('viewBox','0 0 1100 '+r.height/scale)
+ paths=new WeakMap()
  boxes=[];for(let [id,el] of rows.entries()){let b=el.getBoundingClientRect();boxes[id]=[(b.left-r.left)/scale,(b.top-r.top)/scale,b.width/scale,b.height/scale]}draw()}
 const visible=l=>l.id==null?!mixed:!!boxes[l.id]?.[2]
 function points(l){if(l.id==null)return l.p;const [x,y,w,h]=boxes[l.id];return l.p.map(([a,b])=>[x+a*w,y+b*h])}
 function anchor(l,p){const id=boxes.findIndex(([x,y,w,h])=>p.every(([a,b])=>a>=x&&a<=x+w&&b>=y&&b<=y+h))
  if(id<0)return {...l,id:null,p};const [x,y,w,h]=boxes[id];return {...l,id,p:p.map(([a,b])=>[(a-x)/w,(b-y)/h])}}
+// Smooth only the displayed path. Keep original samples for erasing and storage.
+let paths=new WeakMap()
+function strokeData(p){
+ const last=p.at(-1)
+ let d='M'+p[0].join(' ')
+ if(p.length===1)return d+'h0.001'
+ for(let i=1;i<p.length-1;i++){
+  const [x,y]=p[i], [nx,ny]=p[i+1], [px,py]=p[i-1]
+  // Keep deliberate corners and reversals sharp.
+  if((x-px)*(nx-x)+(y-py)*(ny-y)<=0)d+='L'+x+' '+y
+  else d+='Q'+x+' '+y+' '+(x+nx)/2+' '+(y+ny)/2
+ }
+ return d+'L'+last.join(' ')
+}
 function draw(){
- ctx.clearRect(0,0,1101,c.height/scale);if(hidden)return
- for(let l of lines){if(!visible(l)&&l!==current)continue
- let p=points(l);ctx.globalAlpha=l.opacity;ctx.lineWidth=l.width;ctx.strokeStyle=l.color;ctx.lineCap=l.cap;ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(...p[0]);for(let v of p)ctx.lineTo(...v);ctx.lineTo(p.at(-1)[0]+.01,p.at(-1)[1]);ctx.stroke()}
+ if(hidden){c.replaceChildren();return}
+ let next=c.firstChild
+ for(const l of lines){
+  if(!l.p.length||(!visible(l)&&l!==current))continue
+  let path=paths.get(l)
+  if(!path){
+   path=document.createElementNS(ns,'path')
+   path.setAttribute('stroke',l.color)
+   path.setAttribute('stroke-opacity',l.opacity)
+   path.setAttribute('stroke-width',l.width)
+   path.setAttribute('stroke-linecap',l.cap)
+   path.setAttribute('d',strokeData(points(l)))
+   paths.set(l,path)
+  }else if(l===current)path.setAttribute('d',strokeData(l.p))
+  if(path!==next)c.insertBefore(path,next)
+  next=path.nextSibling
+ }
+ while(next){const old=next;next=old.nextSibling;old.remove()}
 }
 function segment(a,b){let n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/2)||1;return Array.from({length:n},(_,j)=>a.map((v,i)=>v+(b[i]-v)*(j+1)/n))}
 function point(e){let r=c.getBoundingClientRect();return [(e.clientX-r.left)/scale,(e.clientY-r.top)/scale]}

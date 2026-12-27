@@ -1,4 +1,4 @@
-import {installNotes} from './notes.js?v=3'
+import {installNotes} from './notes.js?v=4'
 import {groups,classify} from './parts.js?v=18'
 const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 async function run(){
