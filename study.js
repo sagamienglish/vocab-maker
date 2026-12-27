@@ -1,3 +1,4 @@
+import {installNotes} from './notes.js?v=1'
 import {groups,classify} from './parts.js?v=18'
 const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 async function run(){
@@ -680,6 +681,7 @@ let removed=[],notice=''
 let mixMotion=[]
 $('#original').onclick=()=>mixSheet(false)
 function mixSheet(mixed=true){
+ main.classList.add("mixing");setTimeout(()=>{main.classList.remove("mixing");window.dispatchEvent(new Event("notesReflow"))},510)
  mixMotion.forEach(a=>a.cancel())
  mixMotion=[]
  sound('mixPaper')
@@ -1645,7 +1647,9 @@ help.onclick=()=>{
 const quiz=document.createElement('button')
 quiz.id='quiz'
 quiz.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 2h11l5 5v15H4zM15 2v6h5M7 10h5M7 14h5M7 18h4"/><circle cx="16.5" cy="16" r="3.5" stroke="#e54551"/></svg>単語テスト'
-bar.append(topbar,$('#switch'),filters,picker,extra,quiz,meter)
+const noteHost=document.createElement('note-tools')
+bar.append(topbar,$('#switch'),filters,picker,extra,noteHost,quiz,meter)
+const stopNotes=installNotes({main,paper,copy,host:noteHost,rows:layouts[0].rows,key,filtered:()=>only||main.classList.contains('mixed'),prepare:()=>setErase(false)})
 quiz.onclick=()=>{
  if(!dlg.hidden||document.querySelector('#testRoom'))return
  stopVoice();persist();unlock()
@@ -1723,6 +1727,7 @@ $('#tabs').hidden=true
 function toolbar(){
  modes.forEach((btn,k)=>pressed(btn,k===Number(!dlg.hidden&&!table?ringJP:!ja)))
  quiz.hidden=!dlg.hidden
+ noteHost.hidden=!dlg.hidden||writing;if(noteHost.hidden)stopNotes()
  const matching=!dlg.hidden&&table&&activity===2
  $('#switch').hidden=!dlg.hidden&&table&&activity!==0
  modes.forEach((b,i)=>b.title=dlg.hidden?(i?'日本語を隠す':'英語を隠す'):(i?'日本語を表にする':'英語を表にする'))
