@@ -194,6 +194,15 @@ function paint(id){
  c.closest('.row').dataset.level=v
  }
 }
+function inkMark(el,ok){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ svg.setAttribute('viewBox','0 0 100 100')
+ svg.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:100;overflow:visible'
+ svg.innerHTML='<path d="'+(ok?'M68 86 C7 103 2 42 39 17 C93 -18 114 62 49 92 L40 97':'M21 19 Q57 56 79 81 M81 18 Q45 58 18 80')+'" stroke="#e93430" fill="none" stroke-width="6" stroke-linecap="round" pathLength="1"/>'
+ el.append(svg)
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)svg.firstChild.animate([{strokeDasharray:'1',strokeDashoffset:1},{strokeDasharray:'1',strokeDashoffset:0}],{duration:160})
+ return svg
+}
 function setLevel(id,v){
  const prior=level(id)
  v=Math.min(3,Math.max(0,v))
@@ -206,6 +215,17 @@ function setLevel(id,v){
  if(raised&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
  const row=checks[0][id].closest('.row')
  row.classList.remove('marking');void row.offsetWidth;row.classList.add('marking')
+ if(v===3&&!main.hidden){
+ const label=row.querySelector('label')
+ const circles=inkMark(label,true)
+ circles.style.cssText='position:absolute;width:24px;height:24px;inset:0;margin:auto;pointer-events:none'
+ const path=circles.firstChild
+ path.setAttribute('d','M85 50 A35 35 0 1 1 84 47 M72 50 A22 22 0 1 1 71 47')
+ path.setAttribute('stroke','#00583d')
+ path.getAnimations().forEach(a=>a.cancel())
+ path.animate([{strokeDasharray:'1',strokeDashoffset:1},{strokeDasharray:'1',strokeDashoffset:0}],{delay:260,duration:390,fill:'backwards'}).onfinish=()=>circles.remove()
+ checks[0][id].animate([{opacity:0},{opacity:0}],{duration:650})
+ }
  }
  if(v>prior)sound(known.length===words.length?'all':'up'+v,.18)
 }
@@ -300,7 +320,7 @@ function arrange(mixed,existing){
   positionPanel()
   reset();if(resume&&ordered().length)beginWriting(ordered().slice(0,batch))
 }
-$('#original').onclick=()=>arrange(false)
+$('#original').textContent='↶ 元の順番'
 let writing=false,session=0,entries=[],batch=0,following=0,bars=[]
 const pen=$('#pen'),grade=$('#grade'),next=$('#next'),reply=$('#reply')
 const ordered=()=>Array.from(paper.querySelectorAll('.row:not([hidden])'))
@@ -341,7 +361,7 @@ function covered(){
 function fromSheet(){
  const selected=covered()
  if(!selected.length){
- reply.hidden=false;reply.textContent='赤シートを英単語に重ねてください'
+ reply.hidden=false;reply.textContent='シートを英単語に重ねてください'
  return
  }
  batch=selected.length
@@ -658,14 +678,15 @@ function gesture(el,start,move,end){
 let shuffled=false,grid=false,zoom=1,panX=0,panY=0
 let removed=[],notice=''
 let mixMotion=[]
-function mixSheet(){
+$('#original').onclick=()=>mixSheet(false)
+function mixSheet(mixed=true){
  mixMotion.forEach(a=>a.cancel())
  mixMotion=[]
  sound('mixPaper')
- if(reduced())return arrange(true)
+ if(reduced())return arrange(mixed)
  const rows=layouts.flatMap(l=>l.rows)
  const before=rows.map(r=>r.getBoundingClientRect())
- arrange(true)
+ arrange(mixed)
  const after=rows.map(r=>r.getBoundingClientRect())
  rows.forEach((row,i)=>{
  const a=before[i],b=after[i]
@@ -815,15 +836,9 @@ function ringView(){
  idx=item.before;notice='';render()
  }
  corners()
- if(!cards.length){
- board.insertAdjacentHTML("afterbegin",'<div class="empty">すべてのカードを外しました。</div>')
- hint.textContent=notice
- control('取り消す',undo);control('もう一周',()=>{sound('metal');removed=[];idx=0;notice='';activate()},true);return
- }
-
  idx=limit(idx,0,cards.length)
  const width=Math.min(W*.455,H*1.16,600),height=width*.6
- const tag=document.createElement('div');tag.id='countTag';tag.textContent=idx+' / '+cards.length+' 枚';board.append(tag)
+ const tag=document.createElement('div');tag.id='countTag';tag.textContent=idx+' / '+cards.length+' 枚';if(cards.length)board.append(tag)
  const radius=width*.06+4
  function metalLayer(level){
  const cv=document.createElement('canvas')
@@ -862,6 +877,27 @@ function ringView(){
  front.clearRect(-1.5,-1,3,2)
  if(p<.5)arc(front,pi,pi*(2-p),false)
  else arc(front,pi*(2-p),2*pi,false)
+ }
+ if(!cards.length){
+ hint.textContent=''
+ const n=note('Well done!');n.style.top='72%'
+ control('取り消す',undo)
+ control('すべてリングに戻す',()=>{
+ if(!reduced())board.querySelectorAll('.scraps').forEach((el,i)=>{
+ const ghost=el.cloneNode(true);ghost.style.pointerEvents='none'
+ const rect=el.getBoundingClientRect(),dest=board.getBoundingClientRect()
+ dlg.append(ghost)
+ Object.assign(ghost.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',right:'auto',bottom:'auto',width:rect.width+'px',height:rect.height+'px',zIndex:999})
+ const anim=ghost.animate([{}, {translate:(dest.left+W*.65-rect.left-rect.width/2)+'px '+(dest.top+H*.48-rect.top-rect.height/2)+'px',opacity:.2}],{duration:430,delay:i*45,fill:'both',easing:'ease-in'})
+ anim.onfinish=()=>ghost.remove()
+ })
+ sound('metal');removed=[];idx=0;notice=''
+ if(only){persist();only=false;loadSession();removed=[];idx=0;toolbar()}
+ render()
+ const page=board.querySelector('[data-return-page]')
+ if(page&&!reduced())page.animate([{opacity:0},{opacity:1}],{delay:350,duration:240,fill:'backwards'})
+ },true)
+ return
  }
  let locked=false
  function leaf(n,left){
@@ -1147,32 +1183,6 @@ function openPile(i,s){
  }
  document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal()
 }
-function recall(s){
- const id=s.done[s.review]
- if(id===undefined){
- board.innerHTML='<div class="empty">復習が終わりました</div>'
- hint.textContent='「あと少し」の単語は復習に残ります。'
- control('もう一周',()=>{pairs=null;activate()},true)
- return
- }
- const el=card(id)
- el.querySelectorAll('.tick').forEach(b=>b.remove())
- el.classList.add('practice')
- const w=Math.min(W*.75,H*1.15,440)
- Object.assign(el.style,{width:w+'px',height:w*.6+'px',left:(W-w)/2+'px',top:(H-w*.6)/2+'px'})
- const face=()=>el.querySelector('.sheet3').style.transform='rotateY('+(s.flipped?180:0)+'deg)'
- face()
- const flip=()=>{s.flipped=!s.flipped;speakFace({id,back:s.flipped});face();options();persist()}
- el.onclick=flip;el.onkeydown=e=>{if(e.key==='Enter')flip()}
- function options(){
- actions.replaceChildren()
- hint.textContent=(s.review+1)+' / '+s.done.length+'　'+(s.flipped?'自力で思い出せましたか？':'答えを思い出して、カードをタップ')
- if(!s.flipped)return
- for(const v of [2,3])control(states[v],()=>{setLevel(id,v);s.review++;s.flipped=false;render()},v===3)
- }
- options()
-}
-
 function tray(label,items,x,y,width,height,tint){
  const el=document.createElement('div')
  el.className='tray'
@@ -1310,9 +1320,19 @@ function sortView(){
  }
  s.slots.forEach((o,i)=>mount(o,i))
 }
+function note(title){
+ const el=document.createElement('div')
+ el.className='deskNote'
+ const text=document.createElement('strong');text.textContent=title;el.append(text);board.append(el)
+ if(!reduced())el.animate([{translate:'5px -85px',opacity:0},{translate:'0 0',opacity:1}],{duration:340,easing:'ease-out'})
+ return el
+}
 function matchView(){
  const s=pairs??={todo:randomize(deck.slice()),done:[],batch:null}
- if(s.review!=null){recall(s);return}
+ const held=s.held??=[]
+ 
+
+ if(s.review!=null){s.review=null;s.batch=null}
  if(!s.batch){
  const ids=[]
  for(const id of s.todo){
@@ -1326,7 +1346,6 @@ function matchView(){
  const wide=W>H*1.25,area=wide?W*.61:W,height=wide?H:H*.71,offset=wide?W*.22:0
  const cards=s.batch
  const pending=cards.filter(c=>!s.done.includes(c.id))
- const held=s.held??=[]
  const left=pending.filter(c=>!held.includes(c.id))
  const pile=tray('正解',s.done,wide?W*.831:W*.64,wide?H*.27:H*.795,wide?W*.16:W*.34,wide?H*.46:H*.19,'#b0dfc8')
  const missed=tray('まだ覚えていない',[],wide?W*.009:W*.02,wide?H*.09:H*.72,wide?W*.20:W*.60,wide?H*.82:H*.27,'#fff')
@@ -1334,8 +1353,9 @@ function matchView(){
  missed.firstChild.textContent='まだ覚えていない　'+held.length+'組'
  if(held.length){
  function restore(ids){
- if(locked||drag)return
+ if(locked||drag||s.retry)return
  sound('draw');s.held=held.filter(id=>!ids.includes(id))
+ for(const id of ids)if(!cards.some(c=>c.id===id))for(const side of [0,1])cards.push({id,side,r:tilt()*.46})
  const x=missed.offsetLeft+missed.offsetWidth/2,y=missed.offsetTop+missed.offsetHeight*.65
  render()
  cards.filter(c=>ids.includes(c.id)).forEach((c,i)=>{
@@ -1349,15 +1369,54 @@ function matchView(){
  }
  b.onclick=()=>restore([id]);missed.append(b)
  }
- if(held.length>1)control('すべて戻す',()=>restore([...held]))
+ if(held.length>1&&left.length)control('すべて戻す',()=>restore([...held]))
  }
  hint.textContent=held.length?'正しい組を左に表示しています。タップで1組ずつ戻せます。':'英日を重ねるか順にタップ。空いた場所にも移動できます。'
- if(!pending.length){
+ let locked=false
+ const live=()=>board.contains(pile)&&!dlg.hidden&&s===pairs
+ if(!left.length){
+ hint.textContent=''
+ if(s.todo.length){
  const msg=document.createElement('div');msg.className='empty'
  Object.assign(msg.style,{left:offset+'px',width:area+'px',height:height+'px'})
- msg.textContent=s.todo.length?'全ペア正解！　残り '+s.todo.length+' 組':'全 '+s.done.length+' 組、そろいました！'
+ msg.textContent='残り '+s.todo.length+' 組'
  board.append(msg)
- control(s.todo.length?'次の組へ ›':'1枚ずつ復習',()=>{if(s.todo.length)s.batch=null;else s.review=0;render()},true)
+ control('次の組へ ›',()=>{s.batch=null;render()},true)
+ return
+ }
+ const total=new Set([...s.done,...held]).size,wrong=held.length
+ const memo=note('All done!')
+ if(!wide)memo.style.top='35%'
+ const score=document.createElement('div')
+ score.className='redScore';score.textContent=(total-wrong)+' / '+total
+ memo.append(score,'正解 '+(total-wrong)+'組　 間違い '+wrong+'組')
+ if(!wrong){
+ const flower=inkMark(score,true)
+ const path=flower.firstChild
+ let d=''
+ for(let i=0;i<=300;i++){
+ const t=i*Math.PI/150,r=40+5*Math.cos(12*t)
+ d+=(i?'L':'M')+(50+r*Math.cos(t))+' '+(50+r*Math.sin(t))
+ }
+ path.setAttribute('d',d+' M79 50 A29 29 0 1 1 78 45 Q72 66 55 72')
+ path.setAttribute('stroke-width','3')
+ }
+ function replay(ids){
+ if(locked)return
+ locked=true
+ const origins=new Map(ids.map(id=>[id,(held.includes(id)?missed:pile).getBoundingClientRect()]))
+ pairs={todo:randomize(ids.slice()),done:[],batch:null,round:ids.slice(),subset:ids!==deck}
+ sound('shuffle');render()
+ if(reduced())return
+ pairs.batch.forEach((c,i)=>{
+ const a=origins.get(c.id),b=c.el.getBoundingClientRect()
+ const delta=(x,y)=>'translate('+(x-b.left-b.width/2)+'px,'+(y-b.top-b.height/2)+'px) scale(.68)'
+ const r=board.getBoundingClientRect()
+ c.el.animate([{transform:delta(a.left+a.width/2,a.top+a.height*.6)},{transform:delta(r.left+W/2,r.top+height/2),offset:.46},{transform:c.el.style.transform}],{duration:640,delay:i*13,fill:'backwards',easing:'ease-in-out'})
+ })
+ }
+ if(wrong)control('間違えたカードだけもう一度',()=>replay([...held]),true)
+ control('すべてのカードでもう一度遊ぶ',()=>replay(deck),!wrong)
  return
  }
  let cols=1,size=0
@@ -1366,30 +1425,78 @@ function matchView(){
  if(v>size){size=v;cols=c}
  }
  const width=size*.93,h=size*.51
- let selected=null,locked=false
- function choose(a,b){
- if(locked)return
- selected?.el.classList.remove('chosen')
- if(!b||a.side===b.side){
- selected=a===b?null:a;if(selected)sound('select');selected?.el.classList.add('chosen');return
- }
- selected=null
- locked=true
- const correct=a.id===b.id,target=correct?pile:missed
+ let selected=null
+ function finish(a,b,correct,retry){
+ locked=true;delete s.retry
+ a.el.classList.remove('retrying')
  const moving=correct?[a,b]:[a,b].flatMap(c=>[c,left.find(other=>other.id===c.id&&other.side!==c.side)])
- sound(correct?'pair':'miss')
- if(correct&&!s.todo.length&&!held.length&&left.length===2)sound('matched',.47)
- if(correct){s.done.push(a.id);setLevel(a.id,Math.max(2,level(a.id)))}
- else{
+ if(correct){
+ s.done.push(a.id)
+ if(!retry)setLevel(a.id,Math.max(2,level(a.id)))
+ sound('pair')
+ if(!s.todo.length&&!held.length&&left.length===2)sound('matched',.55)
+ }else{
  held.push(a.id,b.id)
  for(const c of [a,b])setLevel(c.id,0)
  }
  persist()
  moving.forEach((c,i)=>{
  c.el.style.zIndex=++z
- fly(c.el,target,correct?i*80:Math.floor(i/2)*390+i%2*90,correct?330:620)
+ if(correct)inkMark(c.el,true)
+ fly(c.el,correct?pile:missed,correct?235+i*42:Math.floor(i/2)*360+i%2*80,correct?225:540)
  })
- setTimeout(()=>{if(a.el.isConnected)render()},correct?430:1110)
+ setTimeout(()=>{if(live())render()},correct?515:1000)
+ }
+ function retryWindow(){
+ const r=s.retry
+ const first=left.find(c=>c.id===r.id&&c.side===r.side)
+ const other=left.find(c=>c.id===r.other&&c.side!==r.side)
+ if(!first||!other){delete s.retry;persist();return}
+ hint.textContent='もう一度！　浮いたカードの相手を選ぼう'
+ first.el.classList.add('retrying')
+ first.el.style.zIndex=++z
+ const pencil=document.createElement('i')
+ pencil.className='timeLine';first.el.append(pencil)
+ const remaining=Math.max(0,r.until-Date.now())
+ pencil.animate([{scale:(remaining/5000)+' 1'},{scale:'0 1'}],{duration:remaining,fill:'forwards'})
+ function expire(){
+ if(!live()||s.retry!==r)return
+ if(drag){drag.cancelled=true;drag=null}
+ sound('miss');finish(first,other,false,true)
+ }
+ setTimeout(expire,remaining)
+ }
+ function choose(a,b,tapped=false){
+ if(locked)return
+ selected?.el.classList.remove('chosen')
+ if(s.retry){
+ const r=s.retry,first=left.find(c=>c.id===r.id&&c.side===r.side)
+ const pick=a===first?b:a
+ if(!pick||pick.side===first.side||Date.now()>=r.until)return
+ selected=null
+ if(pick.id===first.id)return finish(first,pick,true,true)
+ locked=true;delete s.retry;sound('miss')
+ const original=left.find(c=>c.id===r.other&&c.side!==r.side)
+ inkMark(pick.el,false);inkMark(first.el,false)
+ setTimeout(()=>{if(live())finish(first,original,false,true)},250)
+ return
+ }
+ if(!b||a.side===b.side){
+ selected=a===b?null:a;if(selected)sound('select');selected?.el.classList.add('chosen');return
+ }
+ selected=null
+ if(a.id===b.id)return finish(a,b,true,false)
+ const first=tapped?b:a,other=tapped?a:b
+ locked=true;sound('miss')
+ const marks=[inkMark(a.el,false),inkMark(b.el,false)]
+ setTimeout(()=>{
+ if(!live())return
+ marks.forEach(m=>m.remove())
+ a.el.style.transform='rotate('+a.r+'deg)'
+ locked=false
+ s.retry={id:first.id,side:first.side,other:other.id,until:Date.now()+5000}
+ persist();retryWindow()
+ },310)
  }
  cards.forEach((o,i)=>{
  if(!left.includes(o))return
@@ -1405,7 +1512,7 @@ function matchView(){
  let fs=Math.min(26,width*.125)
  t.style.fontSize=fs+'px'
  while(fs>8&&(t.scrollHeight>h*.81||t.scrollWidth>width*.91))t.style.fontSize=--fs+'px'
- e.onkeydown=ev=>{if(ev.key==='Enter')choose(o,selected)}
+ e.onkeydown=ev=>{if(ev.key==='Enter')choose(o,selected,true)}
  gesture(e,()=>{e.style.zIndex=++z;e.classList.add('lift')},(d,x,y)=>{
  if(locked)return
  const col=Math.round((o.x+x-offset-area/2)/size+(cols-1)/2)
@@ -1417,16 +1524,20 @@ function matchView(){
  },(d,cancel)=>{
  e.classList.remove('lift')
  left.forEach(b=>b.el.classList.remove('over'))
- if(!cancel&&!locked&&d.d>=6&&d.target&&d.target.side!==o.side )return choose(o,d.target)
+ if(!cancel&&!locked&&d.d>=6&&d.target&&d.target.side!==o.side ){
+ if(s.retry)e.style.transform=home
+ return choose(o,d.target)
+ }
  if(!cancel&&!locked&&d.d>=6&&!d.target&&cards[d.slot]&&!left.includes(cards[d.slot])){
  sound('put')
  ;[cards[i],cards[d.slot]]=[cards[d.slot],cards[i]]
  render();return
  }
  e.style.transform=home
- if(!cancel&&!locked&&(d.d<6||d.target))choose(o,d.d<6?selected:d.target)
+ if(!cancel&&!locked&&(d.d<6||d.target))choose(o,d.d<6?selected:d.target,d.d<6)
  })
  })
+ if(s.retry)retryWindow()
 }
 
 function render(){
@@ -1485,11 +1596,11 @@ help.onclick=()=>{
  const page=dlg.hidden?0:!table?1:activity+2
  const titles=['赤シート','リング','並べる','仕分け','ペア合わせ']
  const tips=[
- 'ドラッグで移動、右下の角でサイズ変更。左の□で習得度を変更。<br>ENで鉛筆を押して手書きし、「判定」で答え合わせ。下線は消しゴムでなぞって消せます。',
+ '左上のシートを長押しで色を変更。ドラッグで移動、右下の角でサイズ変更。左の□で習得度を変更。<br>ENで鉛筆を押して手書きし、「判定」で答え合わせ。下線は消しゴムでなぞって消せます。',
  '中央に向かってめくり、裏で答えを確認します。左右どちらのカードも外側に引くと外れ、習得度が1段階上がります。四隅の山をタップして、戻すカードを選べます。「取り消す」で直前のカードと習得度を戻せます。',
  'タップで裏返し、ドラッグで移動。「配置」で順番・シャッフル・山札を選び、山札をタップして1枚引きます。余白をドラッグして机を移動し、＋／−で倍率を調整します。',
  '英語を見て、品詞の山へドラッグ。違う場合は元の位置に戻ります。タップで日本語を確認できます。習得度は変わりません。',
- '英語と日本語を重ねるか、順にタップ。空いた場所へドラッグして並べ替えられます。正解は○（◎は維持）。誤答では2組とも未習得に戻り、左に正しい組が並びます。各組をタップすると再挑戦できます。最後は1枚ずつ裏返して復習しましょう。'
+ '英語と日本語を重ねるか、順にタップ。空いた場所へドラッグして並べ替えられます。正解は○（◎は維持）。×の後は5秒以内に選び直せます。選び直して正解なら習得度を維持。時間切れか再度の誤答で最初の2組が未習得になり、左に移ります。'
  ]
  guideDialog.innerHTML='<form method="dialog"><h2 id="guideTitle">'+titles[page]+'の使い方</h2><button aria-label="閉じる">×</button></form><section><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語が表です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p></section>'
  const movie=document.createElement('video')
@@ -1648,7 +1759,7 @@ function reconcile(){
  pairs.todo=pairs.todo.filter(keep)
  pairs.batch=pairs.batch?.filter(c=>keep(c.id))||null
  pairs.held=pairs.held?.filter(keep)||[]
- for(const id of current)if(!pairs.todo.includes(id)&&!pairs.done.includes(id)&&!pairs.batch?.some(c=>c.id===id))pairs.todo.push(id)
+ for(const id of current)if((!pairs.subset||pairs.round.includes(id))&&!pairs.todo.includes(id)&&!pairs.done.includes(id)&&!pairs.batch?.some(c=>c.id===id))pairs.todo.push(id)
  if(!pairs.batch?.length&&pairs.todo.length)pairs.batch=null
  if(pairs.review!=null&&pairs.review>=pairs.done.length&&pairs.todo.length){
  pairs.review=null;pairs.batch=null;pairs.done=[]
@@ -1714,6 +1825,88 @@ function changeMode(i){
 }
 topbar.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>changeMode(i))
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dlg.hidden&&!document.querySelector('dialog[open]'))changeMode(0)})
+const swatches=[
+ ['赤','#f60e28b8','#a90a22','#da381d','#fa5268'],
+ ['青','#1778e5b8','#15559e','#1665be','#59aeff'],
+ ['緑','#0aaf6cb8','#08774e','#075439','#51e8aa']]
+const tab=topbar.firstElementChild
+const fan=document.createElement('div')
+fan.id='sheetFan';fan.hidden=true
+document.body.append(fan)
+function paintFilm(i){
+ if(!swatches[i])i=0
+ const root=document.documentElement
+ root.dataset.sheet=i
+ ;['filmTint','filmEdge','sheetText','sheetTab'].forEach((key,j)=>root.style.setProperty('--'+key,swatches[i][j+1]))
+ ;[...fan.children].forEach((btn,j)=>{btn.textContent=j===i?'✓':'';pressed(btn,i===j)})
+ tab.title=swatches[i][0]+'シート（長押しで色を変更）'
+ tab.setAttribute('aria-label',tab.title)
+}
+function showFan(open){
+ fan.hidden=!open;tab.setAttribute('aria-expanded',String(open))
+ if(open)fan.style.top=bar.getBoundingClientRect().bottom+6+'px'
+}
+swatches.forEach(([name,tint],i)=>{
+ const b=document.createElement('button')
+ b.style.backgroundColor=tint;b.setAttribute('aria-label',name+'シート')
+ b.onclick=()=>{
+ showFan(false);paintFilm(i)
+ try{localStorage.setItem('vocab.sheetColor',String(i))}catch{}
+ if(!reduced())film.animate([{opacity:.2,translate:'-22px 0'},{}],{duration:240})
+ sound('slideSheet')
+ }
+ fan.append(b)
+})
+let initialColor=0
+try{initialColor=Number(localStorage.getItem('vocab.sheetColor'))}catch{}
+paintFilm(initialColor)
+let hold,suppress=false
+tab.style.cssText='touch-action:none;-webkit-touch-callout:none;user-select:none'
+tab.addEventListener('pointerdown',e=>{
+ suppress=false
+ if(!dlg.hidden||!e.isPrimary)return
+ clearTimeout(hold)
+ hold=setTimeout(()=>{suppress=true;showFan(true)},480)
+})
+for(const event of ['pointerup','pointercancel','blur'])window.addEventListener(event,()=>clearTimeout(hold),true)
+tab.addEventListener('contextmenu',e=>{if(dlg.hidden)e.preventDefault()})
+tab.addEventListener('click',e=>{if(suppress){suppress=false;e.stopImmediatePropagation()}},true)
+tab.addEventListener('keydown',e=>{if(e.key==='ArrowDown'&&dlg.hidden){e.preventDefault();showFan(true);fan.firstChild.focus()}})
+document.addEventListener('pointerdown',e=>{if(!fan.contains(e.target))showFan(false)},true)
+document.addEventListener('keydown',e=>{if(e.key==='Escape')showFan(false)})
+const measure=document.createElement('canvas').getContext('2d')
+function fitColumns(){
+ if(main.hidden)return
+ const changes=[]
+ for(const {rows} of layouts)for(const row of rows){
+ if(!row.offsetWidth||row.querySelector(".answer"))continue
+ for(const cell of [row.querySelector('small'),row.querySelector('b')]){
+ const small=cell.tagName==='SMALL',css=getComputedStyle(cell)
+ const base=parseFloat(getComputedStyle(row).fontSize)*(small?posRatio:1)
+ measure.font=css.fontWeight+' '+base+'px '+css.fontFamily
+ const room=cell.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight)-1
+ const words=cell.textContent.trim().split(/\s+/)
+ let factor=1
+ if(small)factor=Math.min(1,room/Math.max(1,measure.measureText(cell.textContent).width))
+ else{
+ const width=t=>measure.measureText(t).width
+ const full=width(words.join(' '))
+ if(full>room){
+ if(full*.90<=room)factor=.90
+ else if(words.some(w=>width(w)>room)||words.length>=3&&width(words.slice(0,2).join(' '))>room)factor=.90
+ }
+ }
+ changes.push([cell,factor<1?Math.max(small?9:11,Math.floor(base*factor*10)/10)+'px':''])
+ }
+ }
+ for(const [cell,size] of changes)if(cell.style.fontSize!==size)cell.style.fontSize=size
+}
+const sampleRow=layouts[0].rows[0]
+const posRatio=parseFloat(getComputedStyle(sampleRow.querySelector('small')).fontSize)/parseFloat(getComputedStyle(sampleRow).fontSize)
+fitColumns()
+new ResizeObserver(()=>{fitColumns();positionPanel();draw()}).observe(paper)
+document.fonts.ready.then(fitColumns)
+
 ja=prefs.ja??true;activity=prefs.activity||0
 loadSession()
 notify=(id,v)=>{
