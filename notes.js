@@ -110,7 +110,7 @@ function draw(){
   if(!path){
    path=document.createElementNS(ns,'path')
    path.setAttribute('stroke',l.color)
-   path.setAttribute('stroke-opacity',l.opacity)
+   path.setAttribute('stroke-opacity',l.opacity===0.82 ? 1 : l.opacity)
    path.setAttribute('stroke-width',l.width)
    path.setAttribute('stroke-linecap',l.cap)
    path.setAttribute('d',strokeData(points(l)))
@@ -129,7 +129,7 @@ function eraseAt([x,y]){lines=lines.flatMap(l=>{if(!visible(l))return [l];let gr
  return hit?groups.filter(g=>g.length).map(p=>({...l,p})):[l]})}
 c.onpointerdown=e=>{if(active!=null||tool<0||hidden||e.pointerType==='touch')return; e.preventDefault()
  active=e.pointerId;c.setPointerCapture(active);checkpoint();start=prev=point(e)
- if(tool===2)eraseAt(start);else lines.push(current={color:colors[tool][idx[tool]],width:sizes[tool][widths[tool]],opacity:tool===1?.43:.82,cap:tool===1?'square':'round',p:[start]});draw()}
+ if(tool===2)eraseAt(start);else lines.push(current={color:colors[tool][idx[tool]],width:sizes[tool][widths[tool]],opacity:tool===1 ? 0.43 : 1,cap:tool===1?'square':'round',p:[start]});draw()}
 c.onpointermove=e=>{if(e.pointerId!==active)return;let p=point(e)
  if(tool===2)segment(prev,p).forEach(eraseAt);else {let l=lines.at(-1);l.p=straight?[start,...segment(start,p)]:l.p.concat(segment(prev,p))}
  prev=p;draw()}
