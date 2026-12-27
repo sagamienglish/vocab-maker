@@ -397,7 +397,7 @@ function beginWriting(selected){
  const count=document.createElement('span')
  count.textContent=selected.length+'語'+(columns.size>1?'まとめて':'')
  const back=document.createElement('button')
- back.type='button';back.className='backSheet';back.textContent='赤シート'
+ back.type='button';back.className='backSheet';back.append($('#quickWrite svg').cloneNode(true),'終了')
  back.onclick=finishWriting
  bar.append(btn,back,count);last.after(bar);bars.push(bar)
  }
@@ -1429,6 +1429,8 @@ function matchView(){
  function finish(a,b,correct,retry){
  locked=true;delete s.retry
  a.el.classList.remove('retrying')
+ a.el.retryShake?.cancel()
+ a.el.querySelector('.timeLine')?.remove()
  const moving=correct?[a,b]:[a,b].flatMap(c=>[c,left.find(other=>other.id===c.id&&other.side!==c.side)])
  if(correct){
  s.done.push(a.id)
@@ -1458,7 +1460,23 @@ function matchView(){
  const pencil=document.createElement('i')
  pencil.className='timeLine';first.el.append(pencil)
  const remaining=Math.max(0,r.until-Date.now())
- pencil.animate([{scale:(remaining/5000)+' 1'},{scale:'0 1'}],{duration:remaining,fill:'forwards'})
+ const timing={duration:5000,delay:remaining-5000,fill:'both'}
+ pencil.animate([
+ {transform:'scaleX(1)',backgroundColor:'#ee8413'},
+ {offset:.4,backgroundColor:'#ef571c'},
+ {offset:.8,backgroundColor:'#da2020'},
+ {transform:'scaleX(0)',backgroundColor:'#da2020'}
+ ],timing)
+ if(!reduced()){
+ const frames=[]
+ for(const [start,end,cycles,angle] of [[0,2000,2,1],[2000,4000,6,1.25],[4000,5000,5,1.45]]){
+ for(let k=0;k<cycles*4;k++){
+ frames.push({offset:(start+(end-start)*k/(cycles*4))/5000,rotate:([0,angle,0,-angle][k%4])+'deg'})
+ }
+ }
+ frames.push({offset:1,rotate:'0deg'})
+ first.el.retryShake=first.el.animate(frames,timing)
+ }
  function expire(){
  if(!live()||s.retry!==r)return
  if(drag){drag.cancelled=true;drag=null}
@@ -1942,4 +1960,3 @@ new ResizeObserver(()=>{if(!dlg.hidden&&(board.clientWidth!==W||board.clientHeig
 
 }
 run().catch(err=>{console.error(err);document.querySelector('main').hidden=true;const l=document.querySelector('#loading');l.hidden=false;l.textContent='教材を開けません。公開状態、リンク、通信環境をご確認ください。'})
-
