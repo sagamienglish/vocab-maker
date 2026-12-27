@@ -13,6 +13,7 @@ root.innerHTML=`<style>
 aside{text-align:center;font-size:13px;padding:12px 6px 0;color:#47666c}#done{background:#155563;color:white}#move.on{background:#145663;color:white}
 #tools button:nth-child(-n+3) svg{width:28px;height:28px}#tools button:nth-child(-n+3){width:43px}#menu strong{font-size:15px}#move{width:42px;height:42px;background:#48646c;color:white;border:2px solid #54dfbe;display:grid;place-items:center;padding:0}
 #move.on{background:#087765;box-shadow:0 0 0 3px #8af4d7}
+#priority{border:1px solid #b8ced2;background:#e8f0f1;white-space:nowrap;font-size:12px;padding:0 9px}#priority.on{background:#155563;color:white}
 #move svg{width:26px;height:26px}
 :host{display:flex;align-items:center;gap:7px;justify-content:center;flex-wrap:wrap}
 [hidden]{display:none!important}
@@ -22,9 +23,13 @@ aside:not(:empty){position:fixed;top:var(--barH);background:white;padding:8px;bo
 aside:empty{display:none}
 @media(max-width:520px){#tools button{min-width:0;width:8vw!important;padding:0}#tools svg{max-width:90%}}
 #menu:has(i){background:#e9edef}#menu button[aria-label="#ffffff"] i{box-shadow:inset 0 0 0 1px #b6bfc6}
-</style><button id=move aria-label="移動"><svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3" width="15" height="10" rx="1.7"/><path fill="currentColor" stroke="#48646c" stroke-width="1" d="M13 26 6 19a1.8 1.8 0 0 1 2.3-2.7l2.4 1.6V8a1.9 1.9 0 0 1 3.8 0v5a1.8 1.8 0 0 1 3.5.6v.6a1.8 1.8 0 0 1 3.4.8v.8a1.75 1.75 0 0 1 3.4.8v3.1c0 2.6-1.5 4.6-2.6 6.3Z"/></svg></button><div id=tools></div><button id=done>終了</button><button id=vis>非表示</button><div id=menu></div><aside></aside>`
+</style><button id=move aria-label="移動"><svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3" width="15" height="10" rx="1.7"/><path fill="currentColor" stroke="#48646c" stroke-width="1" d="M13 26 6 19a1.8 1.8 0 0 1 2.3-2.7l2.4 1.6V8a1.9 1.9 0 0 1 3.8 0v5a1.8 1.8 0 0 1 3.5.6v.6a1.8 1.8 0 0 1 3.4.8v.8a1.75 1.75 0 0 1 3.4.8v3.1c0 2.6-1.5 4.6-2.6 6.3Z"/></svg></button><div id=tools></div><button id=done>終了</button><button id=vis>非表示</button><button id=priority aria-label="ペン優先モード" aria-pressed="false">ペン優先 OFF</button><div id=menu></div><aside></aside>`
 const $=q=>root.querySelector(q),tools=$('#tools'),menu=$('#menu')
 const storageKey=key+'notes1'
+const priorityKey='vocab-maker:note-pen-priority'
+const ipad=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+let penPriority=ipad
+try{const saved=localStorage.getItem(priorityKey);if(saved==='on'||saved==='off')penPriority=saved==='on'}catch{}
 function readNotes(){try{return JSON.parse(localStorage.getItem(storageKey)||'[]')}catch{return []}}
 let warning
 function message(text){$('aside').textContent=text;clearTimeout(warning);warning=setTimeout(()=>$('aside').textContent='',4500)}
@@ -58,6 +63,11 @@ function bar(){
  $('#done').classList.toggle('launch',tool<0)
  $('#done').setAttribute('aria-label',tool<0?'書き込む':'終了')
  $('#move').hidden=$('#vis').hidden=tool<0
+ $('#priority').hidden=tool<0||!navigator.maxTouchPoints
+ $('#priority').classList.toggle('on',penPriority)
+ $('#priority').setAttribute('aria-pressed',String(penPriority))
+ $('#priority').textContent='ペン優先 '+(penPriority?'ON':'OFF')
+ c.style.touchAction=tool>=0&&!penPriority?'pinch-zoom':'pan-y pinch-zoom'
  host.parentElement.classList.toggle('noting',tool>=0)
  main.classList.toggle('noting',tool>=0)
  c.style.pointerEvents=tool<0||hidden?'none':'auto';$('#vis').textContent=hidden?'表示':'非表示';$('#vis').disabled=!lines.length&&!hidden
@@ -77,8 +87,9 @@ function bar(){
  });b.classList.toggle('pick',idx[k]===j&&tool!==2)})
  ;[undo,redo].forEach((stack,i)=>btn(tools,i?'やり直す':'元に戻す',icon[5+i],()=>{close();(i?undo:redo).push(lines);lines=stack.pop();save()}).disabled=!stack.length)
 }
-$('#done').onclick=$('#move').onclick=()=>{if(active!=null)return;if(tool<0){prepare();hidden=false}tool=tool<0?0:-1;bar();resize()}
-$('#vis').onclick=()=>{hidden=!hidden;bar();draw()}
+$('#done').onclick=$('#move').onclick=()=>{if(active!=null||touches.size)return;if(tool<0){prepare();hidden=false}tool=tool<0?0:-1;bar();resize()}
+$('#vis').onclick=()=>{if(active!=null||touches.size)return;hidden=!hidden;bar();draw()}
+$('#priority').onclick=()=>{if(active!=null||touches.size)return;penPriority=!penPriority;try{localStorage.setItem(priorityKey,penPriority?'on':'off')}catch{};bar()}
 let current=null,scale
 function resize(){if(active!=null)return;let r=c.getBoundingClientRect();if(!r.width||!r.height)return;mixed=filtered();scale=r.width/1100;c.setAttribute('viewBox','0 0 1100 '+r.height/scale)
  paths=new WeakMap()
@@ -127,15 +138,62 @@ function eraseAt([x,y]){lines=lines.flatMap(l=>{if(!visible(l))return [l];let gr
  for(let p of l.p){let [a,b]=p;if(l.id!=null){let [u,v,w,h]=boxes[l.id];a=u+a*w;b=v+b*h}
  if(Math.hypot(x-a,y-b)<(sizes[2][widths[2]]+l.width)/2){hit=true;if(erase)return [];if(groups.at(-1).length)groups.push([])}else groups.at(-1).push(p)}
  return hit?groups.filter(g=>g.length).map(p=>({...l,p})):[l]})}
-c.onpointerdown=e=>{if(active!=null||tool<0||hidden||e.pointerType==='touch')return; e.preventDefault()
- active=e.pointerId;c.setPointerCapture(active);checkpoint();start=prev=point(e)
- if(tool===2)eraseAt(start);else lines.push(current={color:colors[tool][idx[tool]],width:sizes[tool][widths[tool]],opacity:tool===1 ? 0.43 : 1,cap:tool===1?'square':'round',p:[start]});draw()}
-c.onpointermove=e=>{if(e.pointerId!==active)return;let p=point(e)
+// Keep a touch stroke provisional until the finger lifts; a second touch
+// turns it into navigation and restores ink (including eraser changes).
+const touches=new Map()
+let activeType=null,touchSnapshot=null,gesture=false,center=null
+function capture(e){try{c.setPointerCapture(e.pointerId)}catch{}}
+function restoreTouch(){
+ if(activeType!=='touch'||!touchSnapshot)return
+ lines=touchSnapshot.lines;undo=touchSnapshot.undo;redo=touchSnapshot.redo
+ active=null;activeType=null;current=null;touchSnapshot=null
+ paths=new WeakMap();draw()
+}
+function touchCenter(){
+ const a=[...touches.values()]
+ return a.length<2?null:{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}
+}
+c.onpointerdown=e=>{
+ if(tool<0||hidden)return
+ if(e.pointerType==='touch'){
+  if(penPriority||activeType==='pen'||activeType==='mouse')return
+  touches.set(e.pointerId,{x:e.clientX,y:e.clientY});capture(e)
+  if(touches.size>1||gesture){restoreTouch();gesture=true;center=touchCenter();return}
+ }else if(active!=null||gesture)return
+ if(active!=null)return
+ e.preventDefault()
+ active=e.pointerId;activeType=e.pointerType;capture(e)
+ if(activeType==='touch')touchSnapshot={lines:structuredClone(lines),undo:undo.slice(),redo:redo.slice()}
+ checkpoint();start=prev=point(e)
+ if(tool===2)eraseAt(start);else lines.push(current={color:colors[tool][idx[tool]],width:sizes[tool][widths[tool]],opacity:tool===1 ? 0.43 : 1,cap:tool===1?'square':'round',p:[start]});draw()
+}
+c.onpointermove=e=>{
+ if(touches.has(e.pointerId)){
+  touches.set(e.pointerId,{x:e.clientX,y:e.clientY})
+  if(gesture){
+   const next=touchCenter()
+   // Native pinch zoom remains available; when the fingers translate
+   // together, pan the document instead of leaving marks.
+   if(center&&next&&Math.abs(next.d-center.d)<12)window.scrollBy(center.x-next.x,center.y-next.y)
+   center=next;return
+  }
+ }
+ if(e.pointerId!==active)return
+ let p=point(e)
  if(tool===2)segment(prev,p).forEach(eraseAt);else {let l=lines.at(-1);l.p=straight?[start,...segment(start,p)]:l.p.concat(segment(prev,p))}
- prev=p;draw()}
-c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(e.pointerId!==active)return;active=null;current=null
+ prev=p;draw()
+}
+function endPointer(e){
+ if(touches.delete(e.pointerId)){
+  if(gesture){center=touchCenter();if(!touches.size){gesture=false;center=null}return}
+  if(e.type!=='pointerup'&&e.pointerId===active){restoreTouch();return}
+ }
+ if(e.pointerId!==active)return
+ active=null;activeType=null;current=null;touchSnapshot=null
  if(tool!==2){let l=lines.pop();let a=anchor(l,l.p);if(!mixed||a.id!=null)lines.push(a);else message('余白への書き込みは全語・元の順番でできます')}
- save()}
+ save()
+}
+c.onpointerup=c.onpointercancel=c.onlostpointercapture=endPointer
 bar();new ResizeObserver(resize).observe(paper)
 let frame
 function refresh(){cancelAnimationFrame(frame);frame=requestAnimationFrame(resize)}
@@ -145,5 +203,5 @@ window.addEventListener('resize',refresh);window.addEventListener('notesReflow',
 
 c.addEventListener('touchstart',e=>{if(e.changedTouches[0]?.touchType==='stylus'&&e.cancelable)e.preventDefault()},{passive:false})
 
-return ()=>{if(tool>=0){tool=-1;bar()}close()}
+return ()=>{if(tool>=0){restoreTouch();touches.clear();gesture=false;center=null;tool=-1;bar()}close()}
 }
