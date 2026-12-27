@@ -30,10 +30,80 @@ const priorityKey='vocab-maker:note-pen-priority'
 const ipad=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
 let penPriority=ipad
 try{const saved=localStorage.getItem(priorityKey);if(saved==='on'||saved==='off')penPriority=saved==='on'}catch{}
-function readNotes(){try{return JSON.parse(localStorage.getItem(storageKey)||'[]')}catch{return []}}
+// Handwritten notes are device-local and can exceed LocalStorage's quota.
+// Keep the old per-deck key, migrate only committed data, and leave any
+// conflicting legacy value intact rather than deleting it.
+const dbName='vocab-maker-notes',dbStore='notes',dbMarker='vocab-maker:notes-idb-ready'
+let notesDb=null,notesReady=false,notesBlocked=false,saveVersion=0
+function readLegacy(k){
+ try{const raw=localStorage.getItem(k);if(raw===null)return null
+  const value=JSON.parse(raw);return Array.isArray(value)?{raw,value}:null
+ }catch{return null}
+}
+function legacyKeys(){
+ try{return Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)).filter(k=>k?.startsWith('vocab:')&&k.endsWith(':notes1'))}
+ catch{return []}
+}
+function openNotesDb(){
+ return new Promise((resolve,reject)=>{
+  let request,finished=false
+  const timer=setTimeout(()=>fail(Error('IndexedDB timeout')),2500)
+  function fail(error){if(finished)return;finished=true;clearTimeout(timer);reject(error)}
+  try{request=indexedDB.open(dbName,1)}catch(e){fail(e);return}
+  request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(dbStore))db.createObjectStore(dbStore)}
+  request.onerror=()=>fail(request.error)
+  request.onblocked=()=>fail(Error('IndexedDB blocked'))
+  request.onsuccess=()=>{
+   const db=request.result
+   if(finished){db.close();return}
+   finished=true;clearTimeout(timer);db.onversionchange=()=>db.close();resolve(db)
+  }
+ })
+}
+function migrateDeck(db,k){
+ const legacy=readLegacy(k)
+ return new Promise((resolve,reject)=>{
+  let tx
+  try{tx=db.transaction(dbStore,'readwrite')}catch(e){reject(e);return}
+  const store=tx.objectStore(dbStore),request=store.get(k)
+  let value=[],copied=false
+  request.onsuccess=()=>{
+   const existing=request.result
+   if(existing!==undefined){
+    if(!Array.isArray(existing)){tx.abort();return}
+    value=existing
+    // Clear a leftover duplicate from a successful migration, but not
+    // an independently changed value from a still-open older app tab.
+    copied=!!legacy&&JSON.stringify(existing)===JSON.stringify(legacy.value)
+   }else if(legacy){value=legacy.value;store.put(value,k);copied=true}
+  }
+  tx.onabort=()=>reject(tx.error||Error('Notes read aborted'))
+  tx.oncomplete=()=>{
+   if(copied)try{if(localStorage.getItem(k)===legacy.raw)localStorage.removeItem(k)}catch{}
+   resolve(value)
+  }
+ })
+}
+async function initializeNotes(){
+ try{
+  notesDb=await openNotesDb()
+  lines=await migrateDeck(notesDb,storageKey)
+  try{localStorage.setItem(dbMarker,'1')}catch{}
+  // Free the old allowance on other decks without delaying this deck.
+  for(const k of legacyKeys())if(k!==storageKey)migrateDeck(notesDb,k).catch(()=>{})
+ }catch{
+  notesDb?.close();notesDb=null
+  lines=readLegacy(storageKey)?.value||[]
+  // If IndexedDB was used before, never overwrite inaccessible notes
+  // with a new empty LocalStorage record.
+  try{notesBlocked=localStorage.getItem(dbMarker)==='1'}catch{notesBlocked=true}
+ }
+ notesReady=true;bar();resize()
+}
+
 let warning
 function message(text){$('aside').textContent=text;clearTimeout(warning);warning=setTimeout(()=>$('aside').textContent='',4500)}
-let lines=readNotes(),undo=[],redo=[],tool=-1,erase=0,straight=false,hidden=false,mixed=false,boxes=[],active=null,start,prev
+let lines=[],undo=[],redo=[],tool=-1,erase=0,straight=false,hidden=false,mixed=false,boxes=[],active=null,start,prev
 const colors=[['#d12339','#273644','#145ed6'],['#fff000','#17dff7','#3bf68d']],idx=[1,0],widths=[1,2,2],sizes=[[1,1.8,3,5,8],[6,10,15,20,26],[6,12,20,32,48]]
 const svg=s=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">'+s+'</svg>'
 const icon=['M3 21l5-1L21 7l-4-4L4 16zM4 16l4 4M14 6l4 4','M4 17L16 3l6 5-12 13zM3 21h6M8 13l6 5','M3 15L14 3l7 6-11 12H9zM8 10l7 6M8 21h13','M2 7h20v10H2zM6 7v4M10 7v2M14 7v4M18 7v2','M2 14Q7 4 12 12T22 10','M9 5L3 11l6 5M4 11h11q7 0 5 7','M15 5l6 6-6 5M20 11H9q-7 0-5 7'].map(d=>svg('<path d="'+d+'"/>'))
@@ -56,12 +126,28 @@ function pop(b,n,list){
  if(opener===b)return close()
  close();opener=b;b.setAttribute('aria-expanded','true');menu.style.setProperty('--n',n);for(const [l,h,f,on] of list)btn(menu,l,h,()=>{close();f();bar()},on)
 const r=b.getBoundingClientRect();menu.style.top=r.bottom+9+'px';menu.style.left=Math.max(6,Math.min(innerWidth-menu.offsetWidth-6,r.left+r.width/2-menu.offsetWidth/2))+'px'}
-function save(){try{localStorage.setItem(storageKey,JSON.stringify(lines,(_,v)=>typeof v==='number'?+v.toFixed(5):v))}catch{message('書き込みを保存できません。端末の空き容量をご確認ください')}bar();draw()}
+function save(){
+ const version=++saveVersion
+ const failed=()=>{if(version===saveVersion)message('書き込みを保存できません。端末の空き容量をご確認ください')}
+ if(notesDb){
+  try{
+   const tx=notesDb.transaction(dbStore,'readwrite')
+   tx.onabort=failed
+   // put() clones the current snapshot immediately; transactions on the
+   // same store commit in order, including rapid consecutive strokes.
+   tx.objectStore(dbStore).put(lines,storageKey)
+  }catch{failed()}
+ }else if(!notesBlocked){
+  try{localStorage.setItem(storageKey,JSON.stringify(lines,(_,v)=>typeof v==='number'?+v.toFixed(5):v))}catch{failed()}
+ }else failed()
+ bar();draw()
+}
 function checkpoint(){undo.push(structuredClone(lines));if(undo.length>25)undo.shift();redo=[]}
 function bar(){
  tools.replaceChildren();tools.hidden=tool<0;tools.style.display=tool<0?'none':'flex';$('#move').setAttribute('aria-pressed',tool<0);$('#move').classList.toggle('on',tool<0);$('#done').innerHTML=tool<0?'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#67d6fb" d="M2 22l2-8L16 2q1-1 2 0l4 4q1 1 0 2L10 20Z"/><path fill="white" d="M4 20l1.3-5.1 3.8 3.8Z"/></svg>':'終了'
  $('#done').classList.toggle('launch',tool<0)
  $('#done').setAttribute('aria-label',tool<0?'書き込む':'終了')
+ $('#done').disabled=!notesReady
  $('#move').hidden=$('#vis').hidden=tool<0
  $('#priority').hidden=tool<0||!navigator.maxTouchPoints
  $('#priority').classList.toggle('on',penPriority)
@@ -87,7 +173,7 @@ function bar(){
  });b.classList.toggle('pick',idx[k]===j&&tool!==2)})
  ;[undo,redo].forEach((stack,i)=>btn(tools,i?'やり直す':'元に戻す',icon[5+i],()=>{close();(i?undo:redo).push(lines);lines=stack.pop();save()}).disabled=!stack.length)
 }
-$('#done').onclick=$('#move').onclick=()=>{if(active!=null||touches.size)return;if(tool<0){prepare();hidden=false}tool=tool<0?0:-1;bar();resize()}
+$('#done').onclick=$('#move').onclick=()=>{if(!notesReady||active!=null||touches.size)return;if(notesBlocked){message('書き込みを読み込めません。ページを開き直してください');return;}if(tool<0){prepare();hidden=false}tool=tool<0?0:-1;bar();resize()}
 $('#vis').onclick=()=>{if(active!=null||touches.size)return;hidden=!hidden;bar();draw()}
 $('#priority').onclick=()=>{if(active!=null||touches.size)return;penPriority=!penPriority;try{localStorage.setItem(priorityKey,penPriority?'on':'off')}catch{};bar()}
 let current=null,scale
@@ -194,7 +280,7 @@ function endPointer(e){
  save()
 }
 c.onpointerup=c.onpointercancel=c.onlostpointercapture=endPointer
-bar();new ResizeObserver(resize).observe(paper)
+bar();new ResizeObserver(resize).observe(paper);initializeNotes()
 let frame
 function refresh(){cancelAnimationFrame(frame);frame=requestAnimationFrame(resize)}
 new MutationObserver(refresh).observe(paper,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']})
