@@ -22,7 +22,7 @@ const storageKey=key+'notes1'
 function readNotes(){try{return JSON.parse(localStorage.getItem(storageKey)||'[]')}catch{return []}}
 let warning
 function message(text){$('aside').textContent=text;clearTimeout(warning);warning=setTimeout(()=>$('aside').textContent='',4500)}
-let lines=readNotes(),undo=[],redo=[],tool=-1,nib=0,erase=0,straight=false,hidden=false,mixed=false,boxes=[],active=null,start,prev
+let lines=readNotes(),undo=[],redo=[],tool=-1,erase=0,straight=false,hidden=false,mixed=false,boxes=[],active=null,start,prev
 const colors=[['#d12339','#273644','#145ed6'],['#fff000','#17dff7','#3bf68d']],idx=[1,0],widths=[1,2,2],sizes=[[1,1.8,3,5,8],[6,10,15,20,26],[6,12,20,32,48]]
 const svg=s=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">'+s+'</svg>'
 const icon=['M3 21l5-1L21 7l-4-4L4 16zM4 16l4 4M14 6l4 4','M4 17L16 3l6 5-12 13zM3 21h6M8 13l6 5','M3 15L14 3l7 6-11 12H9zM8 10l7 6M8 21h13','M2 7h20v10H2zM6 7v4M10 7v2M14 7v4M18 7v2','M2 14Q7 4 12 12T22 10','M9 5L3 11l6 5M4 11h11q7 0 5 7','M15 5l6 6-6 5M20 11H9q-7 0-5 7'].map(d=>svg('<path d="'+d+'"/>'))
@@ -59,9 +59,8 @@ function bar(){
  const pens=penIcons()
  ;['鉛筆','蛍光ペン','消しゴム'].forEach((l,i)=>btn(tools,l,pens[i],b=>{
  if(tool!==i){tool=i;close();bar();return}
- if(i===0)pop(b,3,['鉛筆','ペン','万年筆'].map((v,j)=>[v,['✏️','🖊️','🖋️'][j]+' '+v,()=>nib=j,nib===j]))
  if(i===2)pop(b,1,[...['ピクセル消しゴム','オブジェクト消しゴム'].map((v,j)=>[v,v,()=>erase=j,erase===j]),['全消し','全消し',clearInk]])
- if(i===1)close()
+ if(i!==2)close()
  },tool===i))
  btn(tools,'直線',svg('<g stroke-width="1.15"><rect x="1" y="7" width="22" height="10" rx="1" fill="white"/><path d="M4 7v4m3-4v2m3-2v4m3-4v2m3-2v4m3-4v2"/></g>'),()=>{straight=!straight;close();bar()},straight)
  btn(tools,'太さ',straight?svg('<path d="M2 12H22"/>'):icon[4],b=>pop(b,1,sizes[tool].map((v,i)=>[v+'px','<svg viewBox="0 0 48 22"><path d="'+(straight?'M3 11H45':'M3 12Q13 3 23 12T45 10')+'"  stroke="#284654" fill="none" stroke-width="'+(i*1.6+1)+'"/></svg>',()=>widths[tool]=i,widths[tool]===i])))
@@ -94,7 +93,7 @@ function eraseAt([x,y]){lines=lines.flatMap(l=>{if(!visible(l))return [l];let gr
  return hit?groups.filter(g=>g.length).map(p=>({...l,p})):[l]})}
 c.onpointerdown=e=>{if(active!=null||tool<0||hidden||e.pointerType==='touch')return; e.preventDefault()
  active=e.pointerId;c.setPointerCapture(active);checkpoint();start=prev=point(e)
- if(tool===2)eraseAt(start);else lines.push(current={color:colors[tool][idx[tool]],width:sizes[tool][widths[tool]]*(tool===0&&nib===2?1.7:1),opacity:tool===1?.43:nib===0?.82:1,cap:tool===1||nib===2?'square':'round',p:[start]});draw()}
+ if(tool===2)eraseAt(start);else lines.push(current={color:colors[tool][idx[tool]],width:sizes[tool][widths[tool]],opacity:tool===1?.43:.82,cap:tool===1?'square':'round',p:[start]});draw()}
 c.onpointermove=e=>{if(e.pointerId!==active)return;let p=point(e)
  if(tool===2)segment(prev,p).forEach(eraseAt);else {let l=lines.at(-1);l.p=straight?[start,...segment(start,p)]:l.p.concat(segment(prev,p))}
  prev=p;draw()}
