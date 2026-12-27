@@ -167,7 +167,7 @@ col.insertAdjacentHTML('beforeend','<div class="row"><label><input data-id="'+i+
 })
 const copy=paper.cloneNode(true);copy.id='copy';copy.inert=true;copy.setAttribute('aria-hidden','true');film.before(copy)
 const panel=document.createElement('footer')
-panel.innerHTML='<div id="switch" role="group" aria-label="隠す言語"><button aria-label="英語を隠す" title="英語を隠す" aria-pressed="true">EN</button><button aria-label="日本語を隠す" title="日本語を隠す" aria-pressed="false">JP</button></div><button id="mix" aria-label="シャッフル" title="シャッフル"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h2c6 0 7 14 14 14h2m-3-3 3 3-3 3M3 19h2c2 0 3-1 5-4m4-6c2-3 3-4 5-4h2m-3-3 3 3-3 3"/></svg><span>シャッフル</span></button><button id="original" hidden aria-label="元の順に戻す" title="元の順に戻す">↶</button><output id="score" aria-label="覚えた数"></output>'
+panel.innerHTML='<div id="switch" role="group" aria-label="隠す言語"><button aria-label="英語を隠す" title="英語を隠す" aria-pressed="true">EN</button><button aria-label="日本語を隠す" title="日本語を隠す" aria-pressed="false">JP</button></div><button id="mix" aria-label="シャッフル" title="シャッフル"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h2c6 0 7 14 14 14h2m-3-3 3 3-3 3M3 19h2c2 0 3-1 5-4m4-6c2-3 3-4 5-4h2m-3-3 3 3-3 3"/></svg><span>シャッフル</span></button><button id="original" hidden aria-label="元の順に戻す" title="元の順に戻す">↶</button>'
 panel.insertAdjacentHTML('beforeend','<div id="tools"><button id="pen" hidden>赤シート</button><button id="grade" hidden>判定</button><button id="next" hidden>次へ ›</button><div id="reply" role="status" hidden></div></div>')
 const narrow=matchMedia('(max-width:720px)')
 function positionPanel(){
@@ -230,7 +230,7 @@ function setLevel(id,v){
  }
  if(v>prior)sound(known.length===words.length?'all':'up'+v,.18)
 }
-function score(){$('#score').textContent=known.length+' / '+words.length;document.documentElement.style.setProperty('--progress',known.length/words.length*100+'%')}
+function score(){document.documentElement.style.setProperty('--progress',known.length/words.length*100+'%')}
 words.forEach((_,i)=>paint(i));score()
 paper.onchange=e=>{
  if(!e.target.matches('input[data-id]'))return
@@ -451,7 +451,7 @@ erase.id='erase'
 erase.title='消しゴム'
 erase.setAttribute('aria-label','消しゴム')
 erase.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 14 14 3Q15 2 16 3L22 9 11 20H8L3 15Z M8 9 16 17 M10 20H22"/></svg><span>完了</span>'
-panel.insertBefore(erase,$('#score'))
+panel.append(erase)
 let stroke=null
 function setErase(on){
  stroke=null
@@ -1598,7 +1598,7 @@ filters.innerHTML='<button>全語</button><button>復習</button>'
 const extra=document.createElement('div')
 extra.append($('#mix'),$('#original'),erase)
 const meter=document.createElement('div')
-meter.append($('#score'),document.createElement('i'))
+meter.append(document.createElement('i'))
 const help=document.createElement('button')
 help.id='how';help.textContent='?';help.setAttribute('aria-label','使い方')
 meter.append(speaker,help)
@@ -1622,7 +1622,7 @@ help.onclick=()=>{
  '英語を見て、品詞の山へドラッグ。違う場合は元の位置に戻ります。タップで日本語を確認できます。習得度は変わりません。',
  '英語と日本語を重ねるか、順にタップ。空いた場所へドラッグして並べ替えられます。正解は○（◎は維持）。×の後は5秒以内に選び直せます。選び直して正解なら習得度を維持。時間切れか再度の誤答で最初の2組が未習得になり、左に移ります。'
  ]
- guideDialog.innerHTML='<form method="dialog"><h2 id="guideTitle">'+titles[page]+'の使い方</h2><button aria-label="閉じる">×</button></form><section><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語が表です。「復習」には◎以外が出ます。右上は◎の数です。学習記録はこのブラウザに保存されます。</p></section>'
+ guideDialog.innerHTML='<form method="dialog"><h2 id="guideTitle">'+titles[page]+'の使い方</h2><button aria-label="閉じる">×</button></form><section><p>'+tips[page]+'</p><h3>習得度</h3><div>'+states.map((v,i)=>'<span data-level="'+i+'">'+v+'</span>').join('')+'</div><p>ENは英語、JPは日本語が表です。「復習」には◎以外が出ます。学習記録はこのブラウザに保存されます。</p></section>'
  const movie=document.createElement('video')
  movie.controls=true;movie.playsInline=true;movie.preload='none'
  movie.src='Sagami_Vocab_90s_Handwriting.mp4'
@@ -1732,7 +1732,7 @@ function toolbar(){
  $('#switch').hidden=!dlg.hidden&&table&&activity!==0
  modes.forEach((b,i)=>b.title=dlg.hidden?(i?'日本語を隠す':'英語を隠す'):(i?'日本語を表にする':'英語を表にする'))
  modes.forEach(b=>b.setAttribute('aria-label',b.title))
- meter.querySelectorAll('output,i').forEach(e=>e.hidden=matching)
+ meter.querySelectorAll('i').forEach(e=>e.hidden=matching)
  extra.hidden=!dlg.hidden&&table
  $('#original').hidden=!dlg.hidden||!main.classList.contains('mixed')
  picker.hidden=dlg.hidden||!table
