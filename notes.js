@@ -23,7 +23,7 @@ aside:not(:empty){position:fixed;top:var(--barH);background:white;padding:8px;bo
 aside:empty{display:none}
 @media(max-width:520px){#tools button{min-width:0;width:8vw!important;padding:0}#tools svg{max-width:90%}}
 #menu:has(i){background:#e9edef}#menu button[aria-label="#ffffff"] i{box-shadow:inset 0 0 0 1px #b6bfc6}
-</style><button id=move aria-label="移動"><svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3" width="15" height="10" rx="1.7"/><path fill="currentColor" stroke="#48646c" stroke-width="1" d="M13 26 6 19a1.8 1.8 0 0 1 2.3-2.7l2.4 1.6V8a1.9 1.9 0 0 1 3.8 0v5a1.8 1.8 0 0 1 3.5.6v.6a1.8 1.8 0 0 1 3.4.8v.8a1.75 1.75 0 0 1 3.4.8v3.1c0 2.6-1.5 4.6-2.6 6.3Z"/></svg></button><div id=tools></div><button id=done>終了</button><button id=vis>非表示</button><button id=priority aria-label="ペン優先モード" aria-pressed="false">ペン優先 OFF</button><div id=menu></div><aside></aside>`
+</style><button id=move aria-label="移動"><svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3" width="15" height="10" rx="1.7"/><path fill="currentColor" stroke="#48646c" stroke-width="1" d="M13 26 6 19a1.8 1.8 0 0 1 2.3-2.7l2.4 1.6V8a1.9 1.9 0 0 1 3.8 0v5a1.8 1.8 0 0 1 3.5.6v.6a1.8 1.8 0 0 1 3.4.8v.8a1.75 1.75 0 0 1 3.4.8v3.1c0 2.6-1.5 4.6-2.6 6.3Z"/></svg></button><div id=tools></div><button id=done aria-label="書き込む"></button><button id=vis>非表示</button><button id=priority aria-label="ペン優先モード" aria-pressed="false">ペン優先 OFF</button><div id=menu></div><aside></aside>`
 const $=q=>root.querySelector(q),tools=$('#tools'),menu=$('#menu')
 const storageKey=key+'notes1'
 const priorityKey='vocab-maker:note-pen-priority'
@@ -144,9 +144,9 @@ function save(){
 }
 function checkpoint(){undo.push(structuredClone(lines));if(undo.length>25)undo.shift();redo=[]}
 function bar(){
- tools.replaceChildren();tools.hidden=tool<0;tools.style.display=tool<0?'none':'flex';$('#move').setAttribute('aria-pressed',tool<0);$('#move').classList.toggle('on',tool<0);$('#done').innerHTML=tool<0?'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#67d6fb" d="M2 22l2-8L16 2q1-1 2 0l4 4q1 1 0 2L10 20Z"/><path fill="white" d="M4 20l1.3-5.1 3.8 3.8Z"/></svg>':'終了'
+ tools.replaceChildren();tools.hidden=tool<0;tools.style.display=tool<0?'none':'flex';$('#move').setAttribute('aria-pressed',tool<0);$('#move').classList.toggle('on',tool<0);$('#done').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#67d6fb" d="M2 22l2-8L16 2q1-1 2 0l4 4q1 1 0 2L10 20Z"/><path fill="white" d="M4 20l1.3-5.1 3.8 3.8Z"/></svg>'
  $('#done').classList.toggle('launch',tool<0)
- $('#done').setAttribute('aria-label',tool<0?'書き込む':'終了')
+ $("#done").hidden=tool>=0
  $('#done').disabled=!notesReady
  $('#move').hidden=$('#vis').hidden=tool<0
  $('#priority').hidden=tool<0||!navigator.maxTouchPoints

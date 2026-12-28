@@ -1,4 +1,4 @@
-import {installNotes} from './notes.js?v=7'
+import {installNotes} from './notes.js?v=8'
 import {groups,classify} from './parts.js?v=18'
 const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 async function run(){
@@ -212,7 +212,7 @@ function setLevel(id,v){
  if(v===3){if(!known.includes(id))known.push(id)}
  else known=known.filter(i=>i!==id)
  const raised=v>prior
- paint(id);write('known',known);write('near',[...near]);write('learning',[...learning]);score();notify(id,v)
+ paint(id);write('known',known);write('near',[...near]);write('learning',[...learning]);notify(id,v)
  if(raised&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
  const row=checks[0][id].closest('.row')
  row.classList.remove('marking');void row.offsetWidth;row.classList.add('marking')
@@ -230,8 +230,7 @@ function setLevel(id,v){
  }
  if(v>prior)sound(known.length===words.length?'all':'up'+v,.18)
 }
-function score(){document.documentElement.style.setProperty('--progress',known.length/words.length*100+'%')}
-words.forEach((_,i)=>paint(i));score()
+words.forEach((_,i)=>paint(i))
 paper.onchange=e=>{
  if(!e.target.matches('input[data-id]'))return
  const id=Number(e.target.dataset.id)
@@ -1598,7 +1597,6 @@ filters.innerHTML='<button>全語</button><button>復習</button>'
 const extra=document.createElement('div')
 extra.append($('#mix'),$('#original'),erase)
 const meter=document.createElement('div')
-meter.append(document.createElement('i'))
 const help=document.createElement('button')
 help.id='how';help.textContent='?';help.setAttribute('aria-label','使い方')
 meter.append(speaker,help)
@@ -1728,11 +1726,9 @@ function toolbar(){
  modes.forEach((btn,k)=>pressed(btn,k===Number(!dlg.hidden&&!table?ringJP:!ja)))
  quiz.hidden=!dlg.hidden
  noteHost.hidden=!dlg.hidden||writing;if(noteHost.hidden)stopNotes()
- const matching=!dlg.hidden&&table&&activity===2
  $('#switch').hidden=!dlg.hidden&&table&&activity!==0
  modes.forEach((b,i)=>b.title=dlg.hidden?(i?'日本語を隠す':'英語を隠す'):(i?'日本語を表にする':'英語を表にする'))
  modes.forEach(b=>b.setAttribute('aria-label',b.title))
- meter.querySelectorAll('i').forEach(e=>e.hidden=matching)
  extra.hidden=!dlg.hidden&&table
  $('#original').hidden=!dlg.hidden||!main.classList.contains('mixed')
  picker.hidden=dlg.hidden||!table
