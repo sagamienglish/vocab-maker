@@ -1,4 +1,4 @@
-import {installNotes} from './notes.js?v=8'
+import {installNotes} from './notes.js?v=9'
 import {groups,classify} from './parts.js?v=18'
 const jaDots=t=>t.replace(/[.．・](?:[ 　]*[.．・]){2}|⋯/g,'…')
 async function run(){
@@ -59,7 +59,7 @@ speaker.onclick=()=>{
  icon();unlock()
 }
 icon()
-function sound(name,delay=0){
+function sound(name,delay=0,rate=1){
  if(!enabled||!bus||!noise)return
  const start=ctx.currentTime+delay
  function play(src,d,g,wait=0,filter){
@@ -112,7 +112,7 @@ function sound(name,delay=0){
  else for(let i=0;i<14;i++)paper(1500+Math.random()*3000,.09,.21,i*.028)
  break
  case 'shuffle':case 'spread':for(let i=0;i<6;i++)paper(1400+i*280,.19,.15,i*(name==='spread'?.046:.063));break
- case 'turn':paper(1350,.27,.2);paper(3400,.15,.13,.07);break
+ case 'turn':paper(1350*rate,.27/rate,.2);paper(3400*rate,.15/rate,.13,.07/rate);break
  case 'metal':tone(2300,.14,.038);tone(3430,.18,.027,.026);break
  case 'lift':paper(4100,.09,.09);break
  case 'draw':case 'slide':paper(name==='draw'?2500:1550,.24,.14);break
@@ -320,7 +320,7 @@ function arrange(mixed,existing){
   positionPanel()
   reset();if(resume&&ordered().length)beginWriting(ordered().slice(0,batch))
 }
-$('#original').textContent='↶ 元の順番'
+$('#original').innerHTML='<svg viewBox="0 0 26 26" aria-hidden="true" fill="currentColor"><text x="1" y="8" font-size="9">1</text><text x="1" y="16" font-size="9">2</text><text x="1" y="25" font-size="9">3</text><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M10 5h13M10 13h13M10 21h13"/></svg>' 
 let writing=false,session=0,entries=[],batch=0,following=0,bars=[]
 const pen=$('#pen'),grade=$('#grade'),next=$('#next'),reply=$('#reply')
 const ordered=()=>Array.from(paper.querySelectorAll('.row:not([hidden])'))
@@ -586,7 +586,8 @@ reset();window.addEventListener('resize',draw)
 const symbols=[
  '<rect x="6" y="3" width="19" height="24" rx="2"/><path d="M10 8h11M10 22h8"/><rect x="3" y="11" width="18" height="8" rx="1.5" fill="#fa5268" stroke="#fa5268"/>',
  '<rect x="5" y="8" width="22" height="16" rx="2"/><path d="M8 5h16M14 14h8m-8 4h5M8 13c-8-4-8 9 0 6"/><circle cx="9" cy="16" r="1"/>',
- '<g transform="rotate(-12 9 10)"><rect x="2" y="4" width="14" height="10" rx="1.5"/><path d="M5 8h7"/></g><g transform="rotate(9 21 20)"><rect x="14" y="16" width="14" height="10" rx="1.5"/><path d="M17 20h7"/></g><path d="M20 5h7v7M10 25H3v-7"/>'
+ '<rect x="2" y="9" width="7" height="13" rx="1" transform="rotate(-18 5 16)"/><rect x="11.5" y="5" width="7" height="13" rx="1"/><rect x="21" y="9" width="7" height="13" rx="1" transform="rotate(18 24 16)"/>'
+
 ]
 const links=['赤シート','リング','机に並べる'].map((name,i)=>'<button aria-label="'+name+'" title="'+name+'"><svg width="29" height="29" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+symbols[i]+'</svg></button>').join('')
 const topbar=document.createElement('nav')
@@ -935,13 +936,13 @@ function ringView(){
  const shade=1-.18*Math.sin(p*Math.PI)
  for(const f of page.children)f.style.filter='brightness('+shade+')'
  }
- function finish(toLeft){
+ function finish(toLeft,rate=1){
  if(toLeft!==left){
- sound('turn')
+ sound('turn',0,rate)
  if(toLeft===japaneseFront())pronounce(cards[n])
  else stopVoice()
  }
- const ms=Math.max(100,Math.round(400*Math.abs(p-Number(toLeft))))
+ const ms=Math.max(100,Math.round(400/rate*Math.abs(p-Number(toLeft))))
  const from=p,t0=performance.now()
  function frame(now){
  if(!el.isConnected||dlg.hidden)return
@@ -987,10 +988,10 @@ function ringView(){
  page.style.transform='translate('+dx+'px,'+dy+'px) rotateZ('+((id*7)%17-8)+'deg) scale('+size/width+') rotateY('+(-180*Number(left))+'deg)'
  setTimeout(()=>{if(el.isConnected&&!dlg.hidden)render()},395)
  }
- return {pull,detach,threshold,update,finish,release(cancel,tap){finish(cancel?left:tap?!left:p>.5)}}
+ return {pull,detach,threshold,update,finish,release(cancel,tap,rate){finish(cancel?left:tap?!left:p>.5,rate)}}
  }
  for(const v of [l,r])if(v){
- gesture(v.page,d=>d.turn=startTurn(v),(d,dx,dy)=>{
+ gesture(v.page,d=>{d.turn=startTurn(v);d.started=performance.now()},(d,dx,dy)=>{
  if(!d.turn)return
  const outward=dx*(v.left?-1:1)
  if(!d.mode&&outward>6&&outward>Math.abs(dy)*.18)d.mode='pull'
@@ -1003,7 +1004,9 @@ function ringView(){
  if(!c&&d.dist>=d.turn.threshold)return d.turn.detach()
  v.page.children[+v.left].classList.remove('stretch')
  }
- d.turn.release(c,d.d<6)
+ const speed=d.d/Math.max(1,performance.now()-d.started)
+ const rate=!c&&d.mode==='turn'?limit(.7+speed*.65,.75,1.5):1
+ d.turn.release(c,d.d<6,rate)
  })
  v.el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();startTurn(v)?.finish(!v.left)}}
  }
@@ -1147,7 +1150,11 @@ picker.id='activities'
 $('#prefs').prepend(picker)
 ;['並べる','仕分け','ペア合わせ'].forEach((name,i)=>{
  const b=document.createElement('button')
- b.textContent=name
+ const icon=[symbols[2],
+ '<path d="M15 3v4L6 15m9-8 9 8M6 10v5h5m8 0h5v-5"/><rect x="1" y="19" width="11" height="7" rx="1"/><rect x="18" y="19" width="11" height="7" rx="1"/>',
+ '<rect x="1" y="4" width="14" height="18" rx="2"/><rect x="15" y="8" width="14" height="18" rx="2"/><g fill="currentColor" stroke="none" font-size="11" font-weight="bold" text-anchor="middle"><text x="8" y="17">A</text><text x="22" y="21">あ</text></g>'][i]
+ b.title=name;b.setAttribute('aria-label',name)
+ b.innerHTML='<svg viewBox="0 0 30 30" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+icon+'</svg><span>'+(i===2?'ペア':name)+'</span>'
  b.onclick=()=>{if(activity===i)return;if(drag)return;stopVoice();shiftDesk(()=>{activity=i;activate()},Math.sign(i-activity))}
  picker.append(b)
 })
@@ -1644,7 +1651,7 @@ help.onclick=()=>{
 
 const quiz=document.createElement('button')
 quiz.id='quiz'
-quiz.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 2h11l5 5v15H4zM15 2v6h5M7 10h5M7 14h5M7 18h4"/><circle cx="16.5" cy="16" r="3.5" stroke="#e54551"/></svg>単語テスト'
+quiz.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 2h11l5 5v15H4zM15 2v6h5M7 10h5M7 14h5M7 18h4"/><circle cx="16.5" cy="16" r="3.5" stroke="#e54551"/></svg>テスト'
 const noteHost=document.createElement('note-tools')
 bar.append(topbar,$('#switch'),filters,picker,extra,noteHost,quiz,meter)
 const stopNotes=installNotes({main,paper,copy,host:noteHost,rows:layouts[0].rows,key,filtered:()=>only||main.classList.contains('mixed'),prepare:()=>setErase(false)})
@@ -1726,7 +1733,7 @@ function toolbar(){
  modes.forEach((btn,k)=>pressed(btn,k===Number(!dlg.hidden&&!table?ringJP:!ja)))
  quiz.hidden=!dlg.hidden
  noteHost.hidden=!dlg.hidden||writing;if(noteHost.hidden)stopNotes()
- $('#switch').hidden=!dlg.hidden&&table&&activity!==0
+ $('#switch').style.visibility=!dlg.hidden&&table&&activity!==0?'hidden':''
  modes.forEach((b,i)=>b.title=dlg.hidden?(i?'日本語を隠す':'英語を隠す'):(i?'日本語を表にする':'英語を表にする'))
  modes.forEach(b=>b.setAttribute('aria-label',b.title))
  extra.hidden=!dlg.hidden&&table

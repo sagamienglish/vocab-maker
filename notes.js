@@ -8,7 +8,7 @@ c.setAttribute('stroke-linejoin','round')
 c.id='noteCanvas';copy.before(c)
 const root=host.attachShadow({mode:'open'})
 root.innerHTML=`<style>
-*{box-sizing:border-box}button{font:bold 14px system-ui;color:#174854;border:0;cursor:pointer;background:transparent;min-width:37px;height:41px;border-radius:22px;padding:0 8px;touch-action:manipulation}button:hover,button.on{background:#47c3ed}button:disabled{opacity:.35}svg{vertical-align:middle;width:23px;height:23px}
+*{box-sizing:border-box}button{font:bold 14px system-ui;color:#174854;border:0;cursor:pointer;background:transparent;min-width:37px;height:41px;border-radius:22px;padding:0 8px;touch-action:manipulation}button:hover,button.on{background:#47c3ed}button:disabled{opacity:.35}@media(prefers-reduced-motion:no-preference){button:enabled:active{scale:.96;translate:0 1px}}svg{vertical-align:middle;width:23px;height:23px}
 #tools{background:#9ae3ef;border:2px solid #54cbdd;border-radius:30px;padding:2px;display:flex;align-items:center}#tools button{padding:0 6px}i{display:block;width:19px;height:19px;border-radius:50%;margin:auto}.pick i{outline:3px solid white}#menu{position:fixed;z-index:8;max-width:95vw;border-radius:20px;box-shadow:0 9px 32px #11334433;background:white;padding:9px;display:grid;grid-template-columns:repeat(var(--n),auto)}#menu:empty{display:none}#menu button{text-align:left;padding:0 14px;color:#116293;font-weight:500}#menu .on{background:#e3f5fa}#menu svg{width:48px}
 aside{text-align:center;font-size:13px;padding:12px 6px 0;color:#47666c}#done{background:#155563;color:white}#move.on{background:#145663;color:white}
 #tools button:nth-child(-n+3) svg{width:28px;height:28px}#tools button:nth-child(-n+3){width:43px}#menu strong{font-size:15px}#move{width:42px;height:42px;background:#48646c;color:white;border:2px solid #54dfbe;display:grid;place-items:center;padding:0}
@@ -23,7 +23,7 @@ aside:not(:empty){position:fixed;top:var(--barH);background:white;padding:8px;bo
 aside:empty{display:none}
 @media(max-width:520px){#tools button{min-width:0;width:8vw!important;padding:0}#tools svg{max-width:90%}}
 #menu:has(i){background:#e9edef}#menu button[aria-label="#ffffff"] i{box-shadow:inset 0 0 0 1px #b6bfc6}
-</style><button id=move aria-label="移動"><svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3" width="15" height="10" rx="1.7"/><path fill="currentColor" stroke="#48646c" stroke-width="1" d="M13 26 6 19a1.8 1.8 0 0 1 2.3-2.7l2.4 1.6V8a1.9 1.9 0 0 1 3.8 0v5a1.8 1.8 0 0 1 3.5.6v.6a1.8 1.8 0 0 1 3.4.8v.8a1.75 1.75 0 0 1 3.4.8v3.1c0 2.6-1.5 4.6-2.6 6.3Z"/></svg></button><div id=tools></div><button id=done aria-label="書き込む"></button><button id=vis>非表示</button><button id=priority aria-label="ペン優先モード" aria-pressed="false">ペン優先 OFF</button><div id=menu></div><aside></aside>`
+</style><button id=move aria-label="移動"><svg viewBox="0 0 28 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3" width="15" height="10" rx="1.7"/><path fill="currentColor" stroke="#48646c" stroke-width="1" d="M13 26 6 19a1.8 1.8 0 0 1 2.3-2.7l2.4 1.6V8a1.9 1.9 0 0 1 3.8 0v5a1.8 1.8 0 0 1 3.5.6v.6a1.8 1.8 0 0 1 3.4.8v.8a1.75 1.75 0 0 1 3.4.8v3.1c0 2.6-1.5 4.6-2.6 6.3Z"/></svg></button><div id=tools></div><button id=done aria-label="書き込む"></button><button id=priority aria-label="ペン優先モード" aria-pressed="false">ペン優先 OFF</button><div id=menu></div><aside></aside>`
 const $=q=>root.querySelector(q),tools=$('#tools'),menu=$('#menu')
 const storageKey=key+'notes1'
 const priorityKey='vocab-maker:note-pen-priority'
@@ -103,8 +103,20 @@ async function initializeNotes(){
 
 let warning
 function message(text){$('aside').textContent=text;clearTimeout(warning);warning=setTimeout(()=>$('aside').textContent='',4500)}
-let lines=[],undo=[],redo=[],tool=-1,erase=0,straight=false,hidden=false,mixed=false,boxes=[],active=null,start,prev
+let lines=[],undo=[],redo=[],tool=-1,erase=0,straight=false,mixed=false,boxes=[],active=null,start,prev
 const colors=[['#d12339','#273644','#145ed6'],['#fff000','#17dff7','#3bf68d']],idx=[1,0],widths=[1,2,2],sizes=[[1,1.8,3,5,8],[6,10,15,20,26],[6,12,20,32,48]]
+const prefKey='sagami:note-tools:v1'
+try{
+ const v=JSON.parse(localStorage.getItem(prefKey))
+ for(const k of [0,1]){
+  const palette=v?.colors?.[k]
+  if(Array.isArray(palette)&&palette.length===3&&palette.every(c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)))colors[k]=palette
+  if([0,1,2].includes(v?.idx?.[k]))idx[k]=v.idx[k]
+  if([0,1,2,3,4].includes(v?.widths?.[k]))widths[k]=v.widths[k]
+ }
+}catch{}
+let lastPrefs=JSON.stringify({colors,idx,widths})
+
 const svg=s=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">'+s+'</svg>'
 const icon=['M3 21l5-1L21 7l-4-4L4 16zM4 16l4 4M14 6l4 4','M4 17L16 3l6 5-12 13zM3 21h6M8 13l6 5','M3 15L14 3l7 6-11 12H9zM8 10l7 6M8 21h13','M2 7h20v10H2zM6 7v4M10 7v2M14 7v4M18 7v2','M2 14Q7 4 12 12T22 10','M9 5L3 11l6 5M4 11h11q7 0 5 7','M15 5l6 6-6 5M20 11H9q-7 0-5 7'].map(d=>svg('<path d="'+d+'"/>'))
 function penIcons(){
@@ -116,7 +128,7 @@ function penIcons(){
 }
 function clearInk(){
  if(!lines.length)return
- checkpoint();lines=[];hidden=false;save()
+ checkpoint();lines=[];save()
 }
 function btn(parent,label,html,fn,on=false){const b=document.createElement('button');b.title=label;b.setAttribute('aria-label',label);b.innerHTML=html;b.onclick=()=>fn(b);b.classList.toggle('on',on);parent.append(b);return b}
 let opener=null
@@ -144,11 +156,16 @@ function save(){
 }
 function checkpoint(){undo.push(structuredClone(lines));if(undo.length>25)undo.shift();redo=[]}
 function bar(){
+ if(tool===2&&!lines.length)tool=0
+ const settings=JSON.stringify({colors,idx,widths})
+ if(settings!==lastPrefs){
+  try{localStorage.setItem(prefKey,settings);lastPrefs=settings}catch{}
+ }
  tools.replaceChildren();tools.hidden=tool<0;tools.style.display=tool<0?'none':'flex';$('#move').setAttribute('aria-pressed',tool<0);$('#move').classList.toggle('on',tool<0);$('#done').innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#67d6fb" d="M2 22l2-8L16 2q1-1 2 0l4 4q1 1 0 2L10 20Z"/><path fill="white" d="M4 20l1.3-5.1 3.8 3.8Z"/></svg>'
  $('#done').classList.toggle('launch',tool<0)
  $("#done").hidden=tool>=0
  $('#done').disabled=!notesReady
- $('#move').hidden=$('#vis').hidden=tool<0
+ $('#move').hidden=tool<0
  $('#priority').hidden=tool<0||!navigator.maxTouchPoints
  $('#priority').classList.toggle('on',penPriority)
  $('#priority').setAttribute('aria-pressed',String(penPriority))
@@ -156,14 +173,14 @@ function bar(){
  c.style.touchAction=tool>=0&&!penPriority?'pinch-zoom':'pan-y pinch-zoom'
  host.parentElement.classList.toggle('noting',tool>=0)
  main.classList.toggle('noting',tool>=0)
- c.style.pointerEvents=tool<0||hidden?'none':'auto';$('#vis').textContent=hidden?'表示':'非表示';$('#vis').disabled=!lines.length&&!hidden
+ c.style.pointerEvents=tool<0?'none':'auto'
  if(tool<0)return
  const pens=penIcons()
  ;['鉛筆','蛍光ペン','消しゴム'].forEach((l,i)=>btn(tools,l,pens[i],b=>{
  if(tool!==i){tool=i;close();bar();return}
  if(i===2)pop(b,1,[...['ピクセル消しゴム','オブジェクト消しゴム'].map((v,j)=>[v,v,()=>erase=j,erase===j]),['全消し','全消し',clearInk]])
  if(i!==2)close()
- },tool===i))
+ },tool===i).disabled=i===2&&!lines.length)
  btn(tools,'直線',svg('<g stroke-width="1.15"><rect x="1" y="7" width="22" height="10" rx="1" fill="white"/><path d="M4 7v4m3-4v2m3-2v4m3-4v2m3-2v4m3-4v2"/></g>'),()=>{straight=!straight;close();bar()},straight)
  btn(tools,'太さ',straight?svg('<path d="M2 12H22"/>'):icon[4],b=>pop(b,1,sizes[tool].map((v,i)=>[v+'px','<svg viewBox="0 0 48 22"><path d="'+(straight?'M3 11H45':'M3 12Q13 3 23 12T45 10')+'"  stroke="#284654" fill="none" stroke-width="'+(i*1.6+1)+'"/></svg>',()=>widths[tool]=i,widths[tool]===i])))
  const k=tool===1?1:0,dot=v=>'<i style="background:'+v+'"></i>'
@@ -173,8 +190,7 @@ function bar(){
  });b.classList.toggle('pick',idx[k]===j&&tool!==2)})
  ;[undo,redo].forEach((stack,i)=>btn(tools,i?'やり直す':'元に戻す',icon[5+i],()=>{close();(i?undo:redo).push(lines);lines=stack.pop();save()}).disabled=!stack.length)
 }
-$('#done').onclick=$('#move').onclick=()=>{if(!notesReady||active!=null||touches.size)return;if(notesBlocked){message('書き込みを読み込めません。ページを開き直してください');return;}if(tool<0){prepare();hidden=false}tool=tool<0?0:-1;bar();resize()}
-$('#vis').onclick=()=>{if(active!=null||touches.size)return;hidden=!hidden;bar();draw()}
+$('#done').onclick=$('#move').onclick=()=>{if(!notesReady||active!=null||touches.size)return;if(notesBlocked){message('書き込みを読み込めません。ページを開き直してください');return;}if(tool<0){prepare()}tool=tool<0?0:-1;bar();resize()}
 $('#priority').onclick=()=>{if(active!=null||touches.size)return;penPriority=!penPriority;try{localStorage.setItem(priorityKey,penPriority?'on':'off')}catch{};bar()}
 let current=null,scale
 function resize(){if(active!=null)return;let r=c.getBoundingClientRect();if(!r.width||!r.height)return;mixed=filtered();scale=r.width/1100;c.setAttribute('viewBox','0 0 1100 '+r.height/scale)
@@ -199,7 +215,6 @@ function strokeData(p){
  return d+'L'+last.join(' ')
 }
 function draw(){
- if(hidden){c.replaceChildren();return}
  let next=c.firstChild
  for(const l of lines){
   if(!l.p.length||(!visible(l)&&l!==current))continue
@@ -240,7 +255,7 @@ function touchCenter(){
  return a.length<2?null:{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}
 }
 c.onpointerdown=e=>{
- if(tool<0||hidden)return
+ if(tool<0)return
  if(e.pointerType==='touch'){
   if(penPriority||activeType==='pen'||activeType==='mouse')return
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY});capture(e)
@@ -266,6 +281,7 @@ c.onpointermove=e=>{
  }
  if(e.pointerId!==active)return
  let p=point(e)
+ if(straight&&tool!==2&&Math.abs(p[1]-start[1])<=Math.abs(p[0]-start[0])*Math.tan(Math.PI/36))p[1]=start[1]
  if(tool===2)segment(prev,p).forEach(eraseAt);else {let l=lines.at(-1);l.p=straight?[start,...segment(start,p)]:l.p.concat(segment(prev,p))}
  prev=p;draw()
 }
